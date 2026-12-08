@@ -22,6 +22,7 @@ var _noise := FastNoiseLite.new()
 var _follow := Vector3.ZERO
 var _tt := 0.0
 var _ease_yaw := 0.0            # what the lens still has to turn to catch the aim up (turn_to)
+var _ease_rate := 16.0
 
 const SHOULDER := Vector3(1.15, 0.0, 0.0)     # the hero stands left of centre, the fight ahead of him stays clear
 const HEIGHT := 1.75
@@ -48,8 +49,9 @@ func _ready() -> void:
 	var fill := OmniLight3D.new()
 	fill.light_cull_mask = 4
 	fill.light_color = Color(1.0, 0.9, 0.76)
-	fill.light_energy = 0.55
-	fill.light_specular = 0.6
+	# (the camera looks at his back: without it the dark plate and navy skirt are one black shape)
+	fill.light_energy = 1.0 if RenderingServer.get_current_rendering_method() == "forward_plus" else 1.35
+	fill.light_specular = 0.8
 	fill.omni_range = 11.0
 	fill.omni_attenuation = 0.6
 	fill.shadow_enabled = false
@@ -112,6 +114,23 @@ func turn_to(at: Vector3) -> void:
 	var d := wrapf(want - yaw, -PI, PI)
 	yaw += d
 	_ease_yaw -= d
+	_ease_rate = 16.0
+
+
+## By thumb: eases the view part of the way toward a point, and only if it is well off to one side (more than 35 deg):
+## at most 25 deg a time, slowly, so the stick's "forward" never jumps under the left thumb.
+func nudge_to(at: Vector3) -> void:
+	var to := at - (_follow + Vector3(0, HEIGHT, 0))
+	to.y = 0.0
+	if to.length() < 0.5:
+		return
+	var d := wrapf(atan2(-to.x, -to.z) - yaw, -PI, PI)
+	if absf(d) < deg_to_rad(35.0):
+		return
+	d = clampf(d, -deg_to_rad(25.0), deg_to_rad(25.0))
+	yaw += d
+	_ease_yaw -= d
+	_ease_rate = 6.0
 
 
 func shake(amount: float, dur: float) -> void:
@@ -144,7 +163,7 @@ func _apply(delta: float) -> void:
 		_follow.y = lerpf(_follow.y, tp.y, 1.0 - exp(-delta * 9.0))
 	dist = lerpf(dist, dist_target, 1.0 - exp(-delta * 8.0)) if delta > 0.0 else dist_target
 	global_position = _follow + Vector3(0, HEIGHT, 0)
-	_ease_yaw = lerpf(_ease_yaw, 0.0, 1.0 - exp(-delta * 16.0)) if delta > 0.0 else 0.0
+	_ease_yaw = lerpf(_ease_yaw, 0.0, 1.0 - exp(-delta * _ease_rate)) if delta > 0.0 else 0.0
 	pivot.rotation = Vector3(pitch, yaw + _ease_yaw, 0.0)
 	arm.position = SHOULDER * clampf(dist / 5.2, 0.5, 1.2)
 	arm.spring_length = dist

@@ -78,6 +78,24 @@ var _title_help: Label
 var _book_panel: Control
 var _book_tip: Label
 var _book_close: Button
+var _sta: StaBar
+var _threat: ThreatRing
+var _tip: PanelContainer
+var _tip_label: Label
+var _tips_seen := {}
+var _tip_queue: Array = []
+var _tip_t := 0.0
+var rewards: Control
+var _rw_cards: Array = []
+var _rw_picked: Array = []
+var _rw_need := 2
+var _rw_go: Button
+var _rw_title: Label
+var _end_title: Label
+var _end_stats: Label
+var _end_btn: Button
+var rewards_open := false
+var _announce_tw: Tween
 
 const TITLE_KEYS := "WASD move   ·   Mouse aim   ·   LMB lance   ·   RMB hold the shield   ·   Space chain   ·   K skill book   ·   Esc menu"
 const TITLE_TOUCH := "Left thumb moves   ·   Drag to aim   ·   Big button: the lance   ·   Hold the shield to block   ·   Gold button: chain"
@@ -415,6 +433,7 @@ func _ready() -> void:
 	_build_play()
 	_build_book()
 	_build_menu()
+	_build_rewards()
 	_build_dead()
 	_build_title()
 	_build_loading()
@@ -858,7 +877,9 @@ func _build_play() -> void:
 	_toast.size = Vector2(800, 36)
 	_toast.modulate.a = 0.0
 	play.add_child(_toast)
-	_announce = _label("", 44, GOLD, spaced(font_title(), 4))
+	_announce = _label("", 44, Color(0.95, 0.83, 0.54), spaced(font_title(), 4))
+	_announce.add_theme_constant_override("outline_size", 10)
+	_announce.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.95))
 	_announce.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_announce.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_announce.position = Vector2(-700, 190)
@@ -887,6 +908,26 @@ func _build_play() -> void:
 	_chips.size = Vector2(520, 24)
 	_tgt_box.add_child(_chips)
 	_tgt_state.visible = false
+	_sta = StaBar.new()
+	_sta.position = Vector2(0, 23)
+	_sta.size = Vector2(half, 7)
+	bar.add_child(_sta)
+	_threat = ThreatRing.new()
+	play.add_child(_full(_threat))
+	# a line of teaching, shown once each at the moment it matters
+	_tip = PanelContainer.new()
+	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ts := _sb(Color(0.03, 0.025, 0.02, 0.86), Color(1.0, 0.82, 0.45, 0.9), 2, Vector2(26, 12))
+	ts.set_corner_radius_all(6)
+	_tip.add_theme_stylebox_override("panel", ts)
+	_tip.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_tip.offset_top = 150
+	_tip_label = _label("", 24, Color(1.0, 0.93, 0.78), font_body())
+	_tip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tip.add_child(_tip_label)
+	_tip.modulate.a = 0.0
+	play.add_child(_tip)
 	_vitals = Control.new()
 	_vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	play.add_child(_vitals)
@@ -902,7 +943,7 @@ func apply_touch(on: bool) -> void:
 	if _bar == null:
 		return
 	var to: Control = _vitals if on else _bar
-	for c in [hp_bar, mp_bar, _buffs]:
+	for c in [hp_bar, mp_bar, _buffs, _sta]:
 		if c.get_parent() != to:
 			c.reparent(to, false)
 	if on:
@@ -915,7 +956,9 @@ func apply_touch(on: bool) -> void:
 		hp_bar.size = Vector2(w, 20)
 		mp_bar.position = Vector2(x, y + 32)
 		mp_bar.size = Vector2(w, 16)
-		_buffs.position = Vector2(x, y + 62)
+		_sta.position = Vector2(x, y + 56)
+		_sta.size = Vector2(w, 8)
+		_buffs.position = Vector2(x, y + 74)
 		# an anchored label: its place is its offsets from the top right corner (clear of the buttons up the edge)
 		_kills.offset_left = -540.0 - m[2]
 		_kills.offset_right = -140.0 - m[2]
@@ -927,6 +970,8 @@ func apply_touch(on: bool) -> void:
 		hp_bar.size = Vector2(half, 16)
 		mp_bar.position = Vector2(half + 16, 2)
 		mp_bar.size = Vector2(half, 16)
+		_sta.position = Vector2(0, 23)
+		_sta.size = Vector2(half, 7)
 		_buffs.position = Vector2(0, -48)
 		_kills.offset_left = -430.0
 		_kills.offset_right = -30.0
@@ -938,6 +983,7 @@ func apply_touch(on: bool) -> void:
 		_help.text = HELP_TOUCH if on else HELP_KEYS
 	if _title_help:
 		_title_help.text = TITLE_TOUCH if on else TITLE_KEYS
+		_title_help.add_theme_font_size_override("font_size", 20 if on else 16)
 	if _book_panel:
 		_book_tip.text = BOOK_TOUCH if on else BOOK_KEYS
 		_book_close.text = "Close" if on else "Close  ·  K"
@@ -985,6 +1031,16 @@ func _process(delta: float) -> void:
 		low = (0.3 - p.hp / p.hp_max) * 1.6 * (0.7 + 0.3 * sin(Time.get_ticks_msec() / 1000.0 * 5.0))
 	_vig.set_shader_parameter("hurt", _hurt)
 	_vig.set_shader_parameter("low", low)
+	# a chieftain or the war-chief on the field keeps his frame at the top whenever nothing else is being shown
+	if target == null or not is_instance_valid(target) or target.dead or _target_t <= 0.0:
+		var lead: Kobold = null
+		for e in Game.inst.enemies:
+			if is_instance_valid(e) and not e.dead and e.chief and (lead == null or e.boss):
+				lead = e
+		if lead != null:
+			target = lead
+			_target_t = 1.0
+			_tgt_dead_t = 0.0
 	# the target
 	if target != null and is_instance_valid(target):
 		_target_t -= delta
@@ -1006,13 +1062,8 @@ func _process(delta: float) -> void:
 		_tgt_box.modulate.a = move_toward(_tgt_box.modulate.a, want, delta * (6.0 if want > 0 else 1.5))
 	else:
 		_tgt_box.modulate.a = move_toward(_tgt_box.modulate.a, 0.0, delta * 3.0)
-	# waves
-	var w := Game.inst.wave
-	if w != _last_wave:
-		_last_wave = w
-		if w > 0:
-			announce("A Kobold Chieftain comes!" if w % 4 == 0 else "The kobolds come  ·  Wave %d" % w)
-	_kills.text = "Slain  %d\nWave  %d" % [Game.inst.kills, maxi(1, w)]
+	_kills.text = "Slain  %d\nWave  %d / %d" % [Game.inst.kills, maxi(1, Game.inst.wave), Game.WAVES]
+	_tick_tips(delta)
 
 
 func _nearest_foe(at: Vector3, r: float) -> Kobold:
@@ -1074,11 +1125,11 @@ func hurt(frac: float) -> void:
 	_hurt = minf(1.0, _hurt + frac * 4.0 + 0.15)
 
 
-func toast(text: String) -> void:
+func toast(text: String, hold := 1.1) -> void:
 	_toast.text = text
 	_toast.modulate.a = 1.0
 	var tw := _toast.create_tween()
-	tw.tween_interval(1.1)
+	tw.tween_interval(hold)
 	tw.tween_property(_toast, "modulate:a", 0.0, 0.5)
 
 
@@ -1086,11 +1137,55 @@ func announce(text: String) -> void:
 	_announce.text = text
 	_announce.modulate.a = 0.0
 	_announce.scale = Vector2.ONE
+	if _announce_tw and _announce_tw.is_valid():
+		_announce_tw.kill()
 	var tw := _announce.create_tween()
+	_announce_tw = tw
 	tw.tween_property(_announce, "modulate:a", 1.0, 0.4)
 	tw.tween_interval(2.2)
 	tw.tween_property(_announce, "modulate:a", 0.0, 0.9)
 	Sfx.play("wave", -8.0)
+
+
+func announce_wave(n: int) -> void:
+	if n >= Game.WAVES:
+		announce("The War-Chief comes!")
+	elif Game.WAVE_CHIEF[n - 1] > 0:
+		announce("A Kobold Chieftain comes  ·  Wave %d" % n)
+	else:
+		announce("The kobolds come  ·  Wave %d" % n)
+
+
+## One wording for keys, one for thumbs.
+func words(keys: String, touch: String) -> String:
+	return touch if TouchPad.active else keys
+
+
+## Shows a line of teaching once (per launch), at the moment it is called for; several wait their turn.
+func tip(id: String, text: String) -> void:
+	if _tips_seen.has(id) or no_tips:
+		return
+	_tips_seen[id] = true
+	_tip_queue.append(text)
+
+
+static var no_tips := false
+
+
+func _tick_tips(delta: float) -> void:
+	if _tip_t > 0.0:
+		_tip_t -= delta
+		if _tip_t <= 0.0:
+			create_tween().tween_property(_tip, "modulate:a", 0.0, 0.5)
+		return
+	if _tip_queue.is_empty() or _tip.modulate.a > 0.01 or rewards_open or Game.inst.mode != Game.Mode.PLAY:
+		return
+	_tip_label.text = _tip_queue.pop_front()
+	_tip.reset_size()
+	_tip_t = 5.0
+	_tip.modulate.a = 0.0
+	create_tween().tween_property(_tip, "modulate:a", 1.0, 0.25)
+	Sfx.play("ui_hover", -8.0, 0.9)
 
 
 func on_kill(_k: int) -> void:
@@ -1125,6 +1220,8 @@ func offer_chain(id: String) -> void:
 func _input(e: InputEvent) -> void:
 	if Game.inst == null or Game.inst.mode != Game.Mode.PLAY:
 		return
+	if rewards_open:
+		return
 	if e.is_action_pressed("book") and not menu_open:
 		set_book(not book_open)
 		get_viewport().set_input_as_handled()
@@ -1142,9 +1239,18 @@ func _pause(on: bool) -> void:
 		Engine.time_scale = 1.0
 
 
+## A line in gold at the head of the book for as long as it stays open (a skill won with nowhere to put it).
+func book_note(text: String) -> void:
+	_book_tip.text = text
+	_book_tip.add_theme_color_override("font_color", GOLD)
+
+
 func set_book(open: bool) -> void:
 	book_open = open
 	book.visible = open
+	if not open:
+		_book_tip.text = BOOK_TOUCH if TouchPad.active else BOOK_KEYS
+		_book_tip.add_theme_color_override("font_color", DIM)
 	for s in slots:
 		s.mouse_filter = Control.MOUSE_FILTER_STOP if open else Control.MOUSE_FILTER_IGNORE
 	_pause(open)
@@ -1269,6 +1375,8 @@ func _select(id: String) -> void:
 		meta.append("%d mana" % int(d.mp))
 	_det_meta.text = "  ·  ".join(meta)
 	_det_desc.text = d.desc
+	if not Game.inst.player.skills.unlocked.has(id):
+		_det_meta.text = "Not yet won  ·  " + _det_meta.text
 	var into: String = Skills.CHAINS.get(id, "")
 	var from: Array[String] = []
 	for k in Skills.CHAINS:
@@ -1397,31 +1505,152 @@ func _build_dead() -> void:
 	ui.add_child(dead_scr)
 	var bg := ColorRect.new()
 	bg.color = Color(0.08, 0.0, 0.0, 0.62)
+	bg.name = "Bg"
 	dead_scr.add_child(_full(bg))
-	var l := _label("YOU  HAVE  FALLEN", 76, Color(0.85, 0.22, 0.14), spaced(font_title(), 8))
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.set_anchors_preset(Control.PRESET_CENTER)
-	l.position = Vector2(-800, -160)
-	l.size = Vector2(1600, 100)
-	dead_scr.add_child(l)
-	_dead_sub = _label("", 22, CREAM, font_body())
+	_end_title = _label("YOU  HAVE  FALLEN", 76, Color(0.85, 0.22, 0.14), spaced(font_title(), 8))
+	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_title.set_anchors_preset(Control.PRESET_CENTER)
+	_end_title.position = Vector2(-800, -250)
+	_end_title.size = Vector2(1600, 100)
+	dead_scr.add_child(_end_title)
+	_dead_sub = _label("", 24, CREAM, font_body())
 	_dead_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_dead_sub.set_anchors_preset(Control.PRESET_CENTER)
-	_dead_sub.position = Vector2(-500, -50)
+	_dead_sub.position = Vector2(-500, -140)
 	_dead_sub.size = Vector2(1000, 34)
 	dead_scr.add_child(_dead_sub)
-	var b := _button("Rise Again", func() -> void: Game.inst.respawn(), 28)
-	b.set_anchors_preset(Control.PRESET_CENTER)
-	b.position = Vector2(-170, 30)
-	b.size = Vector2(340, 60)
-	dead_scr.add_child(b)
+	_end_stats = _label("", 22, CREAM, font_body())
+	_end_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_stats.set_anchors_preset(Control.PRESET_CENTER)
+	_end_stats.position = Vector2(-500, -86)
+	_end_stats.size = Vector2(1000, 150)
+	dead_scr.add_child(_end_stats)
+	_end_btn = _button("Rise Again", func() -> void: Game.inst.respawn(), 28)
+	_end_btn.set_anchors_preset(Control.PRESET_CENTER)
+	_end_btn.position = Vector2(-170, 110)
+	_end_btn.size = Vector2(340, 64)
+	dead_scr.add_child(_end_btn)
 
 
-func show_dead() -> void:
+static func clock(sec: float) -> String:
+	return "%d:%02d" % [int(sec) / 60, int(sec) % 60]
+
+
+## The end of a run, won or lost: what he did, and the best this machine has seen.
+func show_end(won: bool) -> void:
+	var g := Game.inst
 	dead_scr.visible = true
 	dead_scr.modulate.a = 0.0
-	_dead_sub.text = "%d kobolds fell before you." % Game.inst.kills
+	(dead_scr.get_node("Bg") as ColorRect).color = Color(0.05, 0.035, 0.0, 0.66) if won else Color(0.08, 0.0, 0.0, 0.62)
+	play.visible = false
+	_end_title.text = "THE  LINE  HELD" if won else "YOU  HAVE  FALLEN"
+	_end_title.add_theme_color_override("font_color", GOLD if won else Color(0.85, 0.22, 0.14))
+	_end_btn.text = "Fight Again" if won else "Rise Again"
+	if won:
+		_dead_sub.text = "All %d waves broken in %s." % [Game.WAVES, clock(g.run_t)]
+	else:
+		_dead_sub.text = "Fallen on wave %d of %d, after %s." % [maxi(1, g.wave), Game.WAVES, clock(g.run_t)]
+	var st: Dictionary = g.stats
+	var lines: Array[String] = []
+	lines.append("Kobolds slain  %d      Perfect blocks  %d      Blows blocked  %d" % [g.kills, int(st.get("perfect", 0)), int(st.get("blocks", 0))])
+	lines.append("Chains taken  %d      Longest chain  %d      Damage taken  %d" % [int(st.get("chains", 0)), int(st.get("chain", 0)), int(st.get("taken", 0))])
+	var rec: Dictionary = g.record
+	var best := "Best:  wave %d reached,  %d slain" % [int(rec.get("wave", 0)), int(rec.get("kills", 0))]
+	if float(rec.get("time", 0.0)) > 0.0:
+		best += ",  fastest victory %s" % clock(float(rec.time))
+	lines.append("")
+	lines.append(best)
+	_end_stats.text = "\n".join(lines)
 	create_tween().tween_property(dead_scr, "modulate:a", 1.0, 1.5)
+
+
+# ---- the spoils of a wave -----------------------------------------------------------------------------------------------
+
+func _build_rewards() -> void:
+	rewards = _full(Control.new())
+	rewards.visible = false
+	ui.add_child(rewards)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.62)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	rewards.add_child(dim)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_rw_title = _label("", 40, GOLD, spaced(font_title(), 5))
+	_rw_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rw_title.set_anchors_preset(Control.PRESET_CENTER)
+	_rw_title.position = Vector2(-700, -330)
+	_rw_title.size = Vector2(1400, 56)
+	rewards.add_child(_rw_title)
+	var sub := _label("", 22, CREAM, font_body())
+	sub.name = "Sub"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.set_anchors_preset(Control.PRESET_CENTER)
+	sub.position = Vector2(-700, -270)
+	sub.size = Vector2(1400, 32)
+	rewards.add_child(sub)
+	for k in 3:
+		var c := RewardCard.new()
+		c.set_anchors_preset(Control.PRESET_CENTER)
+		c.size = Vector2(360, 380)
+		c.position = Vector2(-570 + k * 390, -210)
+		c.picked.connect(_on_reward_pick.bind(c))
+		rewards.add_child(c)
+		_rw_cards.append(c)
+	_rw_go = _button("Take it", _on_reward_go, 26)
+	_rw_go.set_anchors_preset(Control.PRESET_CENTER)
+	_rw_go.position = Vector2(-170, 200)
+	_rw_go.size = Vector2(340, 62)
+	rewards.add_child(_rw_go)
+
+
+func show_rewards(offer: Array, need: int, wave: int) -> void:
+	_rw_need = need
+	_rw_picked.clear()
+	_rw_title.text = "WAVE  %d  CLEARED" % wave
+	(rewards.get_node("Sub") as Label).text = "Choose %s to learn.  You also gain %d glyph points." % ["two skills" if need >= 2 else "a skill", Game.GLYPHS_PER_WAVE]
+	for k in 3:
+		var c: RewardCard = _rw_cards[k]
+		c.visible = k < offer.size()
+		c.id = offer[k] if k < offer.size() else ""
+		c.on = false
+		c.queue_redraw()
+	_rw_go.disabled = true
+	_tip_t = 0.0
+	_tip.modulate.a = 0.0
+	if _announce_tw and _announce_tw.is_valid():
+		_announce_tw.kill()
+	_announce.modulate.a = 0.0
+	rewards.visible = true
+	rewards_open = true
+	rewards.modulate.a = 0.0
+	create_tween().tween_property(rewards, "modulate:a", 1.0, 0.3)
+	_pause(true)
+	Sfx.play("ui_open", -8.0)
+
+
+func _on_reward_pick(c: RewardCard) -> void:
+	if c.on:
+		c.on = false
+		_rw_picked.erase(c.id)
+	elif _rw_picked.size() < _rw_need:
+		c.on = true
+		_rw_picked.append(c.id)
+	else:
+		Sfx.play("ui_no", -10.0)
+		return
+	Sfx.play("ui_hover", -8.0, 1.2)
+	c.queue_redraw()
+	_rw_go.disabled = _rw_picked.size() < _rw_need
+
+
+func _on_reward_go() -> void:
+	if _rw_picked.size() < _rw_need:
+		return
+	rewards.visible = false
+	rewards_open = false
+	_pause(false)
+	Sfx.play("equip", -6.0)
+	Game.inst.rewards_done(_rw_picked.duplicate())
 
 
 # ---- widgets ---------------------------------------------------------------------------------------------------------
@@ -1561,9 +1790,9 @@ class SlotBox extends Control:
 			return
 		# the key, on a small dark badge with a gold edge in the bottom-left corner
 		var f := Hud.font_title()
-		var fs := 12
+		var fs := 13
 		var tw := f.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var br := Rect2(1, size.y - 16, maxf(15.0, tw + 7.0), 15)
+		var br := Rect2(1, size.y - 17, maxf(16.0, tw + 7.0), 16)
 		draw_rect(br, Color(0.03, 0.025, 0.02, 0.88))
 		draw_rect(br, Color(0.8, 0.62, 0.34, 0.85), false, 1.0)
 		draw_string(f, Vector2(br.position.x + (br.size.x - tw) * 0.5, br.end.y - 3.5), key, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.93, 0.78))
@@ -1629,10 +1858,17 @@ class BookTile extends Control:
 	func _draw() -> void:
 		var d: Dictionary = Skills.DEFS[id]
 		var sel := Hud.inst._sel == id
+		var has := Game.inst.player.skills.unlocked.has(id)
 		var r := Rect2(Vector2.ZERO, size)
 		draw_rect(r, Color(0.12, 0.09, 0.05, 0.8) if sel else (Color(0.08, 0.065, 0.045, 0.7) if hover else Color(0.04, 0.035, 0.03, 0.55)))
 		var ir := Rect2((size.x - 60) * 0.5, 8, 60, 60)
-		Hud.draw_icon(self, d.icon, ir, d.col)
+		Hud.draw_icon(self, d.icon, ir, d.col, 1.0 if has else 0.3)
+		if not has:
+			# not yet won: dark, with a lock
+			draw_rect(ir, Color(0, 0, 0, 0.45))
+			var c := ir.get_center() + Vector2(0, 4)
+			draw_rect(Rect2(c - Vector2(10, 6), Vector2(20, 15)), Color(0.8, 0.72, 0.55))
+			draw_arc(c - Vector2(0, 6), 7.0, PI, TAU, 12, Color(0.8, 0.72, 0.55), 3.0, true)
 		draw_rect(ir, Color(0.85, 0.68, 0.4, 0.8), false, 1.0)
 		var on_bar := Game.inst.player.skills.bar.has(id)
 		if on_bar:
@@ -1655,6 +1891,8 @@ class BookTile extends Control:
 			Sfx.play("ui_hover", -14.0)
 	func _get_drag_data(_at: Vector2) -> Variant:
 		Hud.inst._select(id)
+		if not Game.inst.player.skills.unlocked.has(id):
+			return null
 		set_drag_preview(Hud.drag_preview(id))
 		return {"skill": id, "from": -1}
 
@@ -1695,7 +1933,7 @@ class ChainPrompt extends Control:
 		var ir := Rect2(118, 7, size.y - 14, size.y - 14)
 		Hud.draw_icon(self, d.icon, ir, d.col)
 		draw_string(Hud.font_title(), Vector2(ir.end.x + 12, size.y * 0.5 + 8), d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Hud.GOLD)
-		var left := clampf((sk.chain_until - sk.now()) / 2.2, 0.0, 1.0)
+		var left := clampf((sk.chain_until - sk.now()) / Skills.CHAIN_WINDOW, 0.0, 1.0)
 		draw_rect(Rect2(0, size.y - 3, size.x * left, 3), Color(1.0, 0.82, 0.45))
 
 
@@ -1799,6 +2037,8 @@ class ChipRow extends Control:
 			out.append(["Taunted", Color(1.0, 0.35, 0.28), k.taunted_until - k._t])
 		if k.slow_until > k._t:
 			out.append(["Slowed", Color(0.55, 0.75, 1.0), k.slow_until - k._t])
+		if k.resist_until > k._t:
+			out.append(["Resist", Color(0.85, 0.88, 0.95), k.resist_until - k._t])
 		return out
 	func _draw() -> void:
 		var chips := _chips()
@@ -1825,3 +2065,123 @@ class ChipRow extends Control:
 			draw_string_outline(f, Vector2(r.position.x + 11, r.end.y - 5), it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0, 0, 0, 0.8))
 			draw_string(f, Vector2(r.position.x + 11, r.end.y - 5), it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lerp(Color.WHITE, 0.35))
 			x += it[2] + 6.0
+
+
+## The shield arm's stamina: a thin gold bar that shows while it is short or the shield is up; red when broken.
+class StaBar extends Control:
+	var a := 0.0
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _process(delta: float) -> void:
+		var p := Game.inst.player if Game.inst else null
+		if p == null:
+			return
+		var want := 1.0 if (p.sta < Player.STA_MAX - 0.5 or p.guarding) else 0.0
+		a = move_toward(a, want, delta * (6.0 if want > a else 1.5))
+		queue_redraw()
+	func _draw() -> void:
+		var p := Game.inst.player if Game.inst else null
+		if p == null or a <= 0.01:
+			return
+		var broken := p.now() < p.guard_broken_until
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r.grow(1.5), Color(0, 0, 0, 0.6 * a))
+		draw_rect(r, Color(0.05, 0.04, 0.03, 0.9 * a))
+		var f := clampf(p.sta / Player.STA_MAX, 0.0, 1.0)
+		var col := Color(0.85, 0.2, 0.12) if broken else (Color(0.95, 0.55, 0.2) if p.sta < Player.STA_BLOCK else Color(0.95, 0.8, 0.42))
+		if broken:
+			col.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 1000.0 * 14.0)
+		draw_rect(Rect2(0, 0, size.x * f, size.y), Color(col, col.a * a))
+		# a notch at each block's worth
+		var n := int(Player.STA_MAX / Player.STA_BLOCK)
+		for k in range(1, n):
+			var x := size.x * k / n
+			draw_line(Vector2(x, 0), Vector2(x, size.y), Color(0, 0, 0, 0.5 * a), 1.0)
+
+
+## Blows coming from where he cannot see: an arc at the edge of a ring round the screen's middle, toward each kobold
+## winding up outside the view. Red and wider for one that cannot be blocked.
+class ThreatRing extends Control:
+	func _process(_d: float) -> void:
+		queue_redraw()
+	func _draw() -> void:
+		var g := Game.inst
+		if g == null or g.player == null or g.mode != Game.Mode.PLAY:
+			return
+		var cam := get_viewport().get_camera_3d()
+		if cam == null:
+			return
+		var c := size * 0.5
+		var rad := minf(size.x, size.y) * 0.36
+		var fwd := -cam.global_basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized()
+		var right := cam.global_basis.x
+		right.y = 0.0
+		right = right.normalized()
+		for e in g.enemies:
+			if not is_instance_valid(e) or e.dead or e.state != Kobold.S.WINDUP:
+				continue
+			var to: Vector3 = e.global_position - g.player.global_position
+			to.y = 0.0
+			if to.length() > 16.0 or to.length() < 0.1:
+				continue
+			# in view already: its own glint is the warning
+			var head: Vector3 = e.global_position + Vector3(0, 1.0, 0)
+			if not cam.is_position_behind(head):
+				var sp := cam.unproject_position(head)
+				if Rect2(Vector2.ZERO, size).grow(-40.0).has_point(sp):
+					continue
+			var d := to.normalized()
+			var ang := atan2(d.dot(right), d.dot(fwd))      # 0 ahead, + to the right
+			var slam: bool = e._cur_attack == "slam"
+			var k := clampf(e.state_t / maxf(0.1, e.wind_len()), 0.0, 1.0)
+			var col := Color(1.0, 0.18, 0.1, 0.35 + 0.6 * k) if slam else Color(1.0, 0.72, 0.3, 0.3 + 0.6 * k)
+			var half := deg_to_rad(16.0 if slam else 11.0)
+			var a0 := ang - PI / 2
+			draw_arc(c, rad, a0 - half, a0 + half, 20, Color(0, 0, 0, col.a * 0.5), 11.0, true)
+			draw_arc(c, rad, a0 - half, a0 + half, 20, col, 6.0, true)
+			var tipp := c + Vector2(cos(a0), sin(a0)) * (rad + 16.0)
+			var n := Vector2(-sin(a0), cos(a0))
+			draw_colored_polygon(PackedVector2Array([tipp, tipp - Vector2(cos(a0), sin(a0)) * 14.0 + n * 9.0, tipp - Vector2(cos(a0), sin(a0)) * 14.0 - n * 9.0]), col)
+
+
+## One of the skills offered when a wave is cleared.
+class RewardCard extends Control:
+	signal picked
+	var id := ""
+	var on := false
+	var hover := false
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_entered.connect(func() -> void:
+			hover = true
+			queue_redraw())
+		mouse_exited.connect(func() -> void:
+			hover = false
+			queue_redraw())
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			picked.emit()
+	func _draw() -> void:
+		if id == "" or not Skills.DEFS.has(id):
+			return
+		var d: Dictionary = Skills.DEFS[id]
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, Color(0.1, 0.075, 0.04, 0.96) if on else (Color(0.07, 0.055, 0.04, 0.95) if hover else Color(0.035, 0.03, 0.025, 0.94)))
+		draw_rect(r, Color(1.0, 0.84, 0.5, 1.0) if on else Color(0.72, 0.56, 0.32, 0.9 if hover else 0.55), false, 3.0 if on else 1.5)
+		var ir := Rect2((size.x - 104) * 0.5, 26, 104, 104)
+		Hud.draw_icon(self, d.icon, ir, d.col)
+		draw_rect(ir, Color(0.85, 0.68, 0.4, 0.9), false, 1.5)
+		var ft := Hud.font_title()
+		var fb := Hud.font_body()
+		draw_string(ft, Vector2(0, 168), d.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, Hud.GOLD)
+		var meta: Array[String] = [d.tags]
+		if d.cd > 0:
+			meta.append("%d s" % int(d.cd))
+		if d.mp > 0:
+			meta.append("%d mana" % int(d.mp))
+		draw_string(fb, Vector2(0, 194), "  ·  ".join(meta), HORIZONTAL_ALIGNMENT_CENTER, size.x, 16, Hud.DIM)
+		draw_multiline_string(fb, Vector2(22, 228), d.desc, HORIZONTAL_ALIGNMENT_LEFT, size.x - 44, 17, 7, Hud.CREAM)
+		if on:
+			draw_string(ft, Vector2(0, size.y - 14), "CHOSEN", HORIZONTAL_ALIGNMENT_CENTER, size.x, 16, Color(1.0, 0.86, 0.5))

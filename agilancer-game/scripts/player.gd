@@ -42,6 +42,16 @@ var _t := 0.0
 var _step_t := 0.0
 var _hurt_flash := 0.0
 var aura: Node3D
+var sta := 100.0                 # the shield arm: each blow taken on the board costs some, and it comes back when lowered
+var guard_broken_until := 0.0    # the board cannot come up again until then
+var _sta_wait := 0.0
+var _assist_dir := Vector3.ZERO  # by thumb: the way the running skill is aimed (at its foe), until _assist_until
+var _assist_until := 0.0
+
+const STA_MAX := 100.0
+const STA_BLOCK := 20.0          # a blow blocked
+const STA_HEAVY := 45.0          # a chieftain's
+const STA_REGEN := 35.0          # per second with the board down
 
 signal hp_changed
 signal mp_changed
@@ -128,7 +138,7 @@ func _physics_process(delta: float) -> void:
 	wish.y = 0.0
 	var locked := _t < lock_until
 	# the shield: held while its button is down and nothing else holds him
-	var want_guard := controls and skills.guard_held() and not locked
+	var want_guard := controls and skills.guard_held() and not locked and _t >= guard_broken_until
 	if want_guard and stowed:
 		draw_gear()
 	var was_guarding := guarding
@@ -141,6 +151,12 @@ func _physics_process(delta: float) -> void:
 		_ward.fade()
 		_ward = null
 	guard = move_toward(guard, 1.0 if guarding else 0.0, delta * 7.0)
+	if guarding:
+		_sta_wait = 0.6
+	elif _sta_wait > 0.0:
+		_sta_wait -= delta
+	elif sta < STA_MAX:
+		sta = minf(STA_MAX, sta + STA_REGEN * delta)
 	var hv := Vector3(velocity.x, 0, velocity.z)
 	if _t < forced_until:
 		hv = forced
@@ -192,8 +208,8 @@ func _physics_process(delta: float) -> void:
 
 func _stay_in_glade() -> void:
 	var p := Vector2(global_position.x, global_position.z)
-	if p.length() > World.PLAY_R - 0.5:
-		p = p.normalized() * (World.PLAY_R - 0.5)
+	if p.length() > World.FIGHT_R:
+		p = p.normalized() * World.FIGHT_R
 		global_position.x = p.x
 		global_position.z = p.y
 
@@ -214,7 +230,10 @@ func stow_gear() -> void:
 	if stowed or drawing:
 		return
 	drawing = true
-	body.act("u_unarmed_equip_over_shoulder", 1.25, 0.2, 1.35, 0.15, 0.3)
+	if body.has_anim("l_ustow"):
+		body.act("l_ustow", 1.0, 0.0, -1.0, 0.12, 0.25)
+	else:
+		body.act("u_unarmed_equip_over_shoulder", 1.25, 0.2, 1.35, 0.15, 0.3)
 	await get_tree().create_timer(0.38 / 1.25 + 0.05).timeout
 	body.set_stowed(true)
 	stowed = true
@@ -228,7 +247,11 @@ func draw_gear() -> void:
 	if not stowed or drawing:
 		return
 	drawing = true
-	body.act("u_unarmed_equip_over_shoulder", 2.2, 0.25, 0.95, 0.06, 0.12)
+	last_combat = maxf(last_combat, _t - 4.0)     # drawn for five seconds at least, whatever comes of it
+	if body.has_anim("l_udraw"):
+		body.act("l_udraw", 1.0, 0.0, -1.0, 0.05, 0.15)
+	else:
+		body.act("u_unarmed_equip_over_shoulder", 2.2, 0.25, 0.95, 0.06, 0.12)
 	await get_tree().create_timer(0.16).timeout
 	body.set_stowed(false)
 	stowed = false
@@ -241,12 +264,20 @@ func draw_gear() -> void:
 
 ## Squares him up to the crosshair and holds his feet for `sec` (unless forced motion carries him).
 func commit(sec: float, id := "") -> void:
+	yaw = cam.yaw + PI
+	_assist_until = 0.0
 	if TouchPad.active:
-		# a thumb cannot aim like a mouse: the blow goes at the foe he is all but facing, and the view comes with it
+		# a thumb cannot aim like a mouse: he turns to the foe he is all but facing and the blow goes at it. The view
+		# stays where the player put it unless the foe is well off to one side, and then only eases part of the way
 		var e := assist_target()
 		if e != null:
-			cam.turn_to(e.global_position)
-	yaw = cam.yaw + PI
+			var to := e.global_position - global_position
+			to.y = 0.0
+			if to.length() > 0.05:
+				_assist_dir = to.normalized()
+				_assist_until = _t + sec + 0.4
+				yaw = atan2(_assist_dir.x, _assist_dir.z)
+				cam.nudge_to(e.global_position)
 	rotation.y = yaw
 	lock_until = maxf(lock_until, _t + sec)
 	acting_id = id
@@ -284,6 +315,8 @@ func forward() -> Vector3:
 
 
 func aim_dir() -> Vector3:
+	if TouchPad.active and _t < _assist_until:
+		return _assist_dir
 	return cam.aim_dir()
 
 
@@ -368,7 +401,7 @@ func buff_mult(kind: String) -> float:
 # ---- getting hit ----------------------------------------------------------------------------------------------------
 
 ## A blow from `from` (a world position). Returns true if the shield took it.
-func take_hit(dmg: float, from: Vector3, heavy := false) -> bool:
+func take_hit(dmg: float, from: Vector3, heavy := false, unblockable := false) -> bool:
 	if dead:
 		return false
 	last_combat = _t
@@ -377,9 +410,34 @@ func take_hit(dmg: float, from: Vector3, heavy := false) -> bool:
 	var to := from - global_position
 	to.y = 0.0
 	var front := to.normalized().dot(forward()) > 0.2
-	if guarding and front:
+	var broke := false
+	if guarding and front and not unblockable:
+		var perfect0 := _t - guard_since < 0.3
+		var cost := 0.0 if perfect0 else (STA_HEAVY if heavy else STA_BLOCK)
+		if sta < cost:
+			# the arm is spent: the blow drives the board aside. Half of it gets through, he reels, and the board
+			# will not come up again for two seconds
+			broke = true
+			sta = 0.0
+			guarding = false
+			guard_broken_until = _t + 2.0
+			dmg *= 0.5
+			Sfx.play_at("block", global_position + Vector3(0, 1.2, 0), 0.0, 0.7)
+			Fx.sparks(body.shield_center(), to.normalized(), Color(1.0, 0.5, 0.3), 30)
+			Game.inst.callout(global_position + Vector3(0, 2.5, 0), "GUARD BROKEN", Color(1.0, 0.45, 0.3), true)
+			Hud.inst.tip("stamina", "Every block tires the shield arm. Lower it to recover")
+		else:
+			sta -= cost
+			if perfect0:
+				sta = minf(STA_MAX, sta + 25.0)
+	if guarding and front and not unblockable and not broke:
 		# the shield takes it: sparks off the face, a shove back, the counter is ready
 		var perfect := _t - guard_since < 0.3
+		Game.inst.count("blocks")
+		if perfect:
+			Game.inst.count("perfect")
+		else:
+			Hud.inst.tip("perfect", "Raise the shield just as a blow lands for a Perfect Block")
 		Sfx.play_at("block", global_position + Vector3(0, 1.2, 0), -2.0)
 		Fx.sparks(body.shield_center(), to.normalized(), Color(1.0, 0.8, 0.45), 26 if not perfect else 44)
 		Fx.ring(global_position + Vector3(0, 1.2, 0) + to.normalized() * 0.6, 1.1 if not perfect else 2.0, Color(1.0, 0.85, 0.5), 0.25, to.normalized())
@@ -414,8 +472,18 @@ func take_hit(dmg: float, from: Vector3, heavy := false) -> bool:
 	Game.inst.number(global_position + Vector3(0, 2.0, 0), int(v), false, Color(1.0, 0.35, 0.3))
 	Sfx.play_at("hit", global_position + Vector3(0, 1.2, 0), -6.0, 0.8)
 	Game.inst.shake(0.3 if not heavy else 0.8, 0.2)
-	if not locked() and _t > superarmor_until:
-		body.act(["impact", "impact2", "impact3"][randi() % 3], 1.3, 0.0, -1.0, 0.05, 0.2)
+	Game.inst.count("taken", v)
+	if broke or unblockable:
+		# a broken guard or a slam: he reels for a full second whatever he was doing
+		skills.interrupt()
+		body.act("l_hit" if body.has_anim("l_hit") else "impact", 0.75, 0.0, -1.0, 0.05, 0.2)
+		lock_until = _t + 1.0
+		lunge(1.6 if unblockable else 0.7, 0.25, -to.normalized())
+	elif not locked() and _t > superarmor_until:
+		if body.has_anim("l_hit"):
+			body.act("l_hit", 1.3, 0.0, -1.0, 0.05, 0.2)
+		else:
+			body.act(["impact", "impact2", "impact3"][randi() % 3], 1.3, 0.0, -1.0, 0.05, 0.2)
 		lock_until = _t + 0.35
 	if hp <= 0.0:
 		_die()
@@ -427,7 +495,11 @@ func _die() -> void:
 	hp = 0.0
 	hp_changed.emit()
 	controls = false
-	body.act("death", 1.0, 0.0, -1.0, 0.1, 0.01)
+	skills.interrupt()
+	if body.has_anim("l_death"):
+		body.act_to_end("l_death", 1.0, 0.1)
+	else:
+		body.act("death", 1.0, 0.0, -1.0, 0.1, 0.01)
 	await get_tree().create_timer(1.6).timeout
 	Game.inst.player_died()
 
@@ -443,4 +515,6 @@ func revive(at: Vector3) -> void:
 	mp_changed.emit()
 	controls = true
 	lock_until = 0.0
+	sta = STA_MAX
+	guard_broken_until = 0.0
 	skills.reset_cooldowns()

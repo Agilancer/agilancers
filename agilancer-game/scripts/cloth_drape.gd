@@ -29,6 +29,11 @@ const DRAG := 0.06                  # how far motion through the air tips the ha
 const MARGIN := 0.012               # cloth thickness over the leg armour, model units
 const FLOOR := 0.008                # the lowest a joint may hang above the soles' plane, model units
 const LIFT := 0.6                   # how much the side a panel keeps to over a leg tips up (over the thigh's top)
+## The skirts as modelled fall to the ankle all round, and from behind (where the camera lives) he was a dark column
+## with no legs. The lowest link of each back and side chain is drawn shorter, so the back skirt ends at the knee and
+## the sides just below it: the stride shows. 1 = as modelled.
+const SHORT_BACK := 0.3
+const SHORT_SIDE := 0.55
 
 var armor := 1
 ## added to the measured motion of the body (m/s, world): for a body that runs on the spot (the review harness)
@@ -79,7 +84,13 @@ func _setup() -> void:
 		var out := Vector3(root.x, 0.0, root.z)
 		if out.length() < 0.01:
 			out = Vector3(0, 0, 1)
-		_chains.append({"bones": bones, "lens": lens, "out": out.normalized(), "x": PackedVector3Array(), "xp": PackedVector3Array()})
+		var o := out.normalized()
+		var short := 1.0
+		if o.z < -0.5:
+			short = SHORT_BACK
+		elif o.z < 0.5:
+			short = SHORT_SIDE
+		_chains.append({"bones": bones, "lens": lens, "out": o, "short": short, "x": PackedVector3Array(), "xp": PackedVector3Array()})
 	_ready_done = true
 
 
@@ -240,4 +251,6 @@ func _pose(sk: Skeleton3D, c: Dictionary, s: PackedVector3Array) -> void:
 			basis = Basis(Quaternion(cur, want)) * base.basis
 		var local := (parent.basis.inverse() * basis).get_rotation_quaternion()
 		sk.set_bone_pose_rotation(b, local)
+		if k == bones.size() - 1:
+			sk.set_bone_pose_scale(b, Vector3(1.0, float(c.get("short", 1.0)), 1.0))
 		parent = Transform3D(basis, base.origin)

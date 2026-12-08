@@ -43,7 +43,12 @@ func setup(armor: int, lance_name := "", shield_name := "") -> void:
 	drape = ClothDrape.new()
 	drape.armor = clampi(armor, 1, 4)
 	skel.add_child(drape)
-	set_gear(lance_name if lance_name != "" else "silver_lance", shield_name if shield_name != "" else "tower_lancer")
+	var own: Array = SET_GEAR.get(armor, SET_GEAR[1])
+	set_gear(lance_name if lance_name != "" else own[0], shield_name if shield_name != "" else own[1])
+
+## Each armour set carries its own lance and board (the blue fleur-de-lis is the Gilded Vanguard's alone).
+const SET_GEAR := {1: ["silver_lance", "tower_lancer"], 2: ["blood_lance", "tower_dragon"],
+	3: ["shadow_lance", "tower_iron"], 4: ["black_dragon_lance", "tower_white_griffin"]}
 
 func set_gear(lance_name: String, shield_name: String) -> void:
 	if lance:
@@ -412,6 +417,15 @@ func act(n: String, rate := 1.0, from := 0.0, to := -1.0, fade_in := 0.08, fade_
 	action_name = n
 	_slot = s
 	return (end - from) / maxf(rate, 0.01)
+
+## Plays a clip through and stays on its last frame (his fall) until stop_act().
+func act_to_end(n: String, rate := 1.0, fade_in := 0.1) -> void:
+	var dur := act(n, rate, 0.0, -1.0, fade_in, 0.3)
+	var slot := _slot
+	await get_tree().create_timer(maxf(0.05, dur - 0.06), false).timeout
+	if action_name == n and _slot == slot and tree != null:
+		tree.set("parameters/ts_" + slot + "/scale", 0.0)
+
 
 ## A held pose in the action layer: loops [from, to] of a clip until stop_act().
 func hold(n: String, rate := 1.0, from := 0.0, to := -1.0, fade_in := 0.1) -> void:

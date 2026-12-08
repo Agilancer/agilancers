@@ -53,7 +53,7 @@ def guard(**over):
     out past the board's right edge."""
     P = stance(hip=V(0.0, 0.02, 0.92), hr=(12, -28, -2), s0=(3, 0, 0), s1=(3, 0, 0), s2=(2, 0, 0),
                lf=V(-0.22, 0.27, ANKLE), lfy=-12, rf=V(0.24, -0.29, ANKLE), rfy=-55,
-               sc=V(-0.05, 0.60, 0.88), su=D(0, -0.14, 1), sf=D(0.02, 1, 0),
+               sc=V(-0.13, 0.60, 0.93), su=D(0, -0.14, 1), sf=D(0.02, 1, 0),
                rg=V(0.43, 0.26, 1.10), rd=D(-0.2, 1, 0.04))
     P.update(over)
     return P
@@ -434,7 +434,7 @@ def _gwalk(d, T, duty, cl, cr, lift, strike, off, lyaw=-12, ryaw=-35, lateral=Fa
             roll = 1.5 * math.cos(TAU * ph)
         dz = (hu - 0.92) * 0.6
         P = guard(hip=hip, hr=(12, hy, roll), lfy=lyaw, rfy=ryaw,
-                  sc=V(-0.05 + hr_ * 0.4, 0.60, 0.88 + dz), rg=V(0.43 + hr_ * 0.4, 0.26, 1.10 + dz))
+                  sc=V(-0.13 + hr_ * 0.4, 0.60, 0.93 + dz), rg=V(0.43 + hr_ * 0.4, 0.26, 1.10 + dz))
         body(P, hy, -27, roll, (3, 3, 2))
         return feet(P, la, ra)
     return cyc(T, at)
@@ -492,21 +492,22 @@ R0 = (0.21, -0.14)
 
 @move
 def l_thrust_1():
-    """a jab from the couch (hit at 0.22 s): the fist draws back already aimed, the front foot steps 10 cm, the rear
-    leg drives the hips forward over it and the point goes out along the line; it overshoots a touch and settles;
+    """a thrust from the couch (hit at 0.22 s): the fist draws back to the hip already aimed, the front foot steps
+    22 cm, the rear leg drives the hips forward over a bent front knee and the shoulder turns through behind the
+    point, which runs out 90 cm along the line; it overshoots a touch and holds there;
     the hips come back over the rear foot and the front foot is set back"""
     a = stance()
-    lf1 = (-0.21, 0.27)
-    wind = dict(hip=V(0.0, 0.0, 1.05), hr=(8, -30, -1), rg=V(0.30, 0.10, 1.14), rd=D(-0.04, 1, 0.07))
-    hit = dict(hip=V(0.0, 0.20, 1.04), hr=(12, -14, 0), s1=(3, 4, 0), s2=(2, 5, 0),
-               rg=V(0.24, 0.74, 1.21), rd=D(-0.04, 1, 0.06), sc=V(-0.16, 0.66, 0.87), sf=D(-0.18, 1, 0))
-    hit.update(_rear_heel(25, a))
-    over = dict(rg=V(0.24, 0.77, 1.21), rd=D(-0.04, 1, 0.01), s1=(5.5, 4, 0))
-    settle = dict(rg=V(0.25, 0.71, 1.20), rd=D(-0.04, 1, 0.06), s1=(3, 4, 0), hip=V(0.0, 0.17, 1.045))
+    lf1 = (-0.21, 0.39)
+    wind = dict(hip=V(0.0, -0.03, 1.04), hr=(8, -36, -1), rg=V(0.42, 0.06, 1.10), rd=D(0.04, 1, 0.02))
+    drive = dict(hip=V(0.0, 0.30, 1.0), hr=(13, -5, 0), s1=(3, 5, 0), s2=(2, 6, 0))
+    drive.update(_rear_heel(28, a))
+    hit = dict(rg=V(0.25, 0.92, 1.20), rd=D(-0.04, 1, 0.05), sc=V(-0.18, 0.74, 0.85), sf=D(-0.15, 1, 0))
+    over = dict(rg=V(0.25, 0.95, 1.20), rd=D(-0.04, 1, 0.0), s1=(5.5, 5, 0))
+    settle = dict(rg=V(0.26, 0.90, 1.195), rd=D(-0.04, 1, 0.05), s1=(3, 5, 0), hip=V(0.0, 0.28, 1.005))
     back = dict(hip=V(0.0, -0.02, 1.06), hr=(8, -25, -1), rg=V(0.29, 0.36, 1.12), rd=D(-0.05, 1, 0.16),
                 s1=(2, 3, 0), s2=(1, 3, 0), sc=V(-0.15, 0.6, 0.80), sf=D(-0.25, 1, 0))
     back.update(_flat("r", R0))
-    return keys([(0, a, "io"), (3, wind, "io"), (7, hit, "snap"), (9, over, "out"), (13, settle, "io"),
+    return keys([(0, a, "io"), (3, wind, "io"), (7, drive, "io"), (7, hit, "snap"), (9, over, "out"), (13, settle, "io"),
                  (17, back, "io"), (26, stance(), "io")],
                 step(1, "l", L0, lf1, -12, dur=5, lift=0.035),
                 step(17, "l", lf1, L0, -12, dur=5, lift=0.035)), False
@@ -517,15 +518,15 @@ def l_thrust_2():
     """the second jab, higher (hit at 0.22 s): drawn back high and already aimed, driven to the throat line off the
     rear leg (the feet stay put, the rear heel comes up); overshoot, settle, back to the stance"""
     a = stance()
-    wind = dict(hip=V(0.0, 0.0, 1.05), hr=(7, -32, -1), rg=V(0.36, 0.06, 1.22), rd=D(-0.12, 1, 0.10))
-    hit = dict(hip=V(0.0, 0.14, 1.04), hr=(11, -12, 0), s1=(3, 5, 0), s2=(2, 5, 0),
-               rg=V(0.29, 0.70, 1.30), rd=D(-0.17, 1, 0.08), sc=V(-0.17, 0.66, 0.88), sf=D(-0.2, 1, 0))
-    hit.update(_rear_heel(18, a))
-    over = dict(rg=V(0.29, 0.73, 1.30), rd=D(-0.17, 1, 0.03), s1=(5.5, 5, 0))
-    settle = dict(rg=V(0.30, 0.66, 1.28), rd=D(-0.17, 1, 0.08), s1=(3, 5, 0), hip=V(0.0, 0.11, 1.045))
+    wind = dict(hip=V(0.0, -0.03, 1.04), hr=(7, -36, -1), rg=V(0.42, 0.05, 1.22), rd=D(-0.12, 1, 0.10))
+    drive = dict(hip=V(0.0, 0.21, 1.02), hr=(12, -5, 0), s1=(3, 5, 0), s2=(2, 6, 0))
+    drive.update(_rear_heel(24, a))
+    hit = dict(rg=V(0.29, 0.81, 1.30), rd=D(-0.17, 1, 0.08), sc=V(-0.18, 0.68, 0.88), sf=D(-0.18, 1, 0))
+    over = dict(rg=V(0.29, 0.84, 1.30), rd=D(-0.17, 1, 0.03), s1=(5.5, 5, 0))
+    settle = dict(rg=V(0.30, 0.78, 1.285), rd=D(-0.17, 1, 0.08), s1=(3, 5, 0), hip=V(0.0, 0.19, 1.025))
     down = dict(hip=V(0.0, 0.05, 1.06), hr=(8, -22, -1))
     down.update(_flat("r", R0))
-    return keys([(0, a, "io"), (3, wind, "io"), (7, hit, "snap"), (9, over, "out"), (13, settle, "io"),
+    return keys([(0, a, "io"), (3, wind, "io"), (7, drive, "io"), (7, hit, "snap"), (9, over, "out"), (13, settle, "io"),
                  (17, down, "io"), (23, stance(), "io")]), False
 
 
@@ -588,12 +589,12 @@ def l_block_hit():
     g = guard()
     r1 = (0.25, -0.35)
     hit = dict(hip=V(0.0, -0.04, 0.84), hr=(10, -28, -2), s0=(0, 0, 0), s1=(-1, 0, 0), s2=(-1, 0, 0),
-               sc=V(-0.05, 0.50, 0.86), su=D(0, -0.24, 1), rg=V(0.43, 0.18, 1.07), rd=D(-0.2, 1, 0.12),
+               sc=V(-0.13, 0.50, 0.91), su=D(0, -0.24, 1), rg=V(0.43, 0.18, 1.07), rd=D(-0.2, 1, 0.12),
                look_dir=D(0, 1, 0.09), **_flat("r", r1))
     peak = dict(rd=D(-0.2, 1, 0.16), hip=V(0.0, -0.045, 0.835), look_dir=D(0, 1, 0.2))
-    hold = dict(hip=V(0.0, -0.04, 0.84), sc=V(-0.05, 0.52, 0.86), su=D(0, -0.2, 1), rd=D(-0.2, 1, 0.1))
+    hold = dict(hip=V(0.0, -0.04, 0.84), sc=V(-0.13, 0.52, 0.91), su=D(0, -0.2, 1), rd=D(-0.2, 1, 0.1))
     rec = dict(look_dir=D(0, 1, 0), hip=V(0.0, -0.01, 0.88))
-    over = dict(hip=V(0.0, 0.03, 0.925), sc=V(-0.05, 0.63, 0.88), su=D(0, -0.12, 1), s0=(4, 0, 0),
+    over = dict(hip=V(0.0, 0.03, 0.925), sc=V(-0.13, 0.63, 0.93), su=D(0, -0.12, 1), s0=(4, 0, 0),
                 rg=V(0.43, 0.28, 1.10), rd=D(-0.2, 1, 0.02))
     return keys([(0, g, "io"), (2, hit, "snap"), (4, peak, "out"), (6, hold, "io"), (9, rec, "io"),
                  (11, over, "io"), (16, guard(), "io")],
@@ -755,6 +756,414 @@ def l_spring():
                  (33, fwd, "io"), (41, stance(), "io")],
                 step(27, "l", lf1, L0, -12, dur=5, lift=0.04),
                 step(33, "r", rf1, R0, -50, dur=4, lift=0.03)), False
+
+
+# ---- the rest of his skills -------------------------------------------------------------------------------------------
+# Until these he borrowed a pack's unarmed moves for the casts, the stomp and the rest, and lance and board flew
+# about as if he wore a shirt. These are his own, made for the plate and cleared like the others. Frame numbers at
+# 30 fps; the game's times (skills.gd) and the rate it plays each at are noted.
+
+@move
+def l_backstep():
+    """Backstep (the game throws him back and up at once and plays this at 1.6x; he is down again at frame 18): a
+    push off both feet, the knees drawn up only a little (he is heavy), the board kept between him and the foe; the
+    rear foot finds the ground first, then the front, the landing taken low behind the board; he rises and re-steps"""
+    a = stance()
+    push = dict(hip=V(0.0, -0.05, 1.09), hr=(2, -25, -1), s0=(0, 4, 0), s1=(-1, 3, 0),
+                sc=V(-0.12, 0.57, 0.86), rg=V(0.32, 0.21, 1.12), **_heels(34, a))
+    air = dict(hip=V(0.0, -0.04, 1.06), hr=(-3, -24, 0), s0=(-2, 4, 0), s1=(-2, 3, 0), s2=(-1, 3, 0),
+               lf=V(-0.21, 0.27, 0.34), lfp=-16, ltb=0.0, rf=V(0.22, -0.20, 0.32), rfp=10, rtb=0.0,
+               sc=V(-0.10, 0.61, 0.92), su=D(0, -0.12, 1), sf=D(-0.1, 1, 0),
+               rg=V(0.36, 0.22, 1.14), rd=D(-0.1, 1, 0.12), look_dir=D(0, 1, -0.06))
+    reach = dict(hip=V(0.0, -0.03, 1.04), hr=(4, -25, 0), lf=V(-0.21, 0.22, 0.26), lfp=-6,
+                 rf=V(0.24, -0.30, 0.22), rfp=16, rtb=8)
+    lf1, rf1 = (-0.22, 0.22), (0.24, -0.30)
+    contact = dict(hip=V(0.0, -0.04, 0.99), hr=(10, -26, -1), s0=(3, 3, 0), s1=(3, 3, 0), s2=(2, 3, 0),
+                   **_flat("l", lf1), **_flat("r", rf1))
+    sink = dict(hip=V(0.0, -0.05, 0.90), hr=(14, -27, -1), sc=V(-0.08, 0.60, 0.86), su=D(0, -0.12, 1),
+                sf=D(-0.02, 1, 0), rg=V(0.40, 0.24, 1.08), rd=D(-0.14, 1, 0.06), look_dir=D(0, 1, 0))
+    rise = dict(hip=V(0.0, -0.02, 1.03), hr=(9, -25, -1), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0),
+                sc=V(-0.14, 0.58, 0.81), su=D(0, -0.09, 1), sf=D(-0.25, 1, 0), rg=V(0.31, 0.24, 1.10),
+                rd=D(-0.06, 1, 0.2))
+    return keys([(0, a, "io"), (2, push, "out"), (8, air, "out"), (15, reach, "lin"), (19, contact, "in"),
+                 (22, sink, "out"), (28, rise, "io"), (38, stance(), "io")],
+                step(28, "r", rf1, R0, -50, dur=4, lift=0.03),
+                step(33, "l", lf1, L0, -12, dur=4, lift=0.03)), False
+
+
+@move
+def l_shout():
+    """Challenging Shout (the cry at 0.35 s; Iron Will and Adrenaline Rush play it at 1.4x, their burst at 0.3 s): a
+    breath taken low behind the board, then the chest thrown open, the head back, the lance thrust up and out and the
+    board swept wide as he roars; it holds a moment and he gathers himself back into the stance"""
+    a = stance()
+    fill = dict(hip=V(0.0, 0.0, 1.02), hr=(11, -24, 0), s0=(4, 3, 0), s1=(5, 2, 0), s2=(4, 2, 0),
+                rg=V(0.34, 0.17, 1.04), rd=D(-0.02, 1, 0.1), sc=V(-0.15, 0.52, 0.78), look_dir=D(0, 1, -0.28))
+    roar = dict(hip=V(0.0, 0.05, 1.09), hr=(2, -12, 0), s0=(-3, 2, 0), s1=(-5, 2, 0), s2=(-5, 1, 0),
+                rg=V(0.52, 0.10, 1.50), rd=D(0.3, 0.3, 1), rk=D(0.2, 1, 0),
+                sc=V(-0.46, 0.34, 0.88), su=D(-0.12, -0.05, 1), sf=D(-0.75, 1, 0), look_dir=D(0, 1, 0.34))
+    roar.update(_heels(10, a))
+    over = dict(s1=(-7, 2, 0), rg=V(0.53, 0.10, 1.55), look_dir=D(0, 1, 0.4))
+    hold = dict(hip=V(0.0, 0.05, 1.085), s1=(-5, 2, 0), rg=V(0.52, 0.10, 1.51), look_dir=D(0, 1, 0.3))
+    down = dict(hip=V(0.0, 0.02, 1.05), hr=(7, -22, -1), s0=(1, 4, 0), s1=(1, 3, 0), s2=(0, 3, 0),
+                rg=V(0.38, 0.20, 1.24), rd=D(0.02, 1, 0.55), rk=D(1, 0, -0.3),
+                sc=V(-0.24, 0.50, 0.82), su=D(0, -0.09, 1), sf=D(-0.4, 1, 0), look_dir=D(0, 1, 0.05),
+                **_flat("l", L0), **_flat("r", R0))
+    return keys([(0, a, "io"), (6, fill, "io"), (11, roar, "snap"), (13, over, "out"), (20, hold, "io"),
+                 (26, down, "io"), (34, stance(), "io")]), False
+
+
+@move
+def l_throw():
+    """the chain cast from the board (Leash lets it go at 0.22 s at 1.3x, frame 9; Spiked Bombs at 0.3 s at 1.2x,
+    frame 11): the board drawn back to the shoulder with the hips wound to the right, then punched out to arm's
+    length and up as the hips come square; it hangs there a moment, and comes back"""
+    a = stance()
+    wind = dict(hip=V(0.0, -0.03, 1.04), hr=(8, -40, -2), s1=(2, 0, 0), s2=(1, -2, 0),
+                sc=V(-0.20, 0.42, 0.90), sf=D(-0.4, 1, 0), rg=V(0.33, 0.19, 1.10), rd=D(-0.02, 1, 0.26))
+    out = dict(hip=V(0.0, 0.14, 1.03), hr=(11, -8, 0), s0=(2, 5, 0), s1=(2, 6, 0), s2=(1, 6, 0), lc=(0, -12, 0),
+               sc=V(-0.10, 0.84, 1.02), su=D(0, 0.10, 1), sf=D(0.0, 1, -0.10),
+               rg=V(0.36, 0.14, 1.08), rd=D(0.02, 1, 0.3))
+    out.update(_rear_heel(16, a))
+    over = dict(sc=V(-0.10, 0.87, 1.03), s1=(3.5, 6, 0))
+    hold = dict(sc=V(-0.10, 0.82, 1.01), hip=V(0.0, 0.13, 1.035), s1=(2, 6, 0))
+    back = dict(hip=V(0.0, 0.0, 1.06), hr=(8, -25, -1), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0), lc=(0, 0, 0),
+                sc=V(-0.15, 0.60, 0.82), su=D(0, -0.09, 1), sf=D(-0.27, 1, 0), rg=V(0.30, 0.24, 1.10),
+                rd=D(-0.06, 1, 0.22))
+    back.update(_flat("r", R0))
+    return keys([(0, a, "io"), (4, wind, "io"), (9, out, "snap"), (11, over, "out"), (15, hold, "io"),
+                 (21, back, "io"), (28, stance(), "io")]), False
+
+
+@move
+def l_chains():
+    """Chained Leash (the chains burst out at 0.4 s, frame 12, and haul at 0.54 s, frame 16): down behind the board,
+    then it is thrown up and forward over his head as the chains fly; he drops his weight back and drags it down to
+    his chest, hauling them all in; settles"""
+    a = stance()
+    gather = dict(hip=V(0.0, 0.0, 0.94), hr=(14, -26, -1), s0=(4, 2, 0), s1=(4, 2, 0),
+                  sc=V(-0.10, 0.56, 0.84), su=D(0, -0.1, 1), sf=D(-0.05, 1, 0),
+                  rg=V(0.38, 0.20, 1.04), rd=D(-0.1, 1, 0.1), look_dir=D(0, 1, -0.15))
+    burst = dict(hip=V(0.0, 0.06, 1.08), hr=(4, -14, 0), s0=(-1, 3, 0), s1=(-3, 3, 0), s2=(-3, 2, 0),
+                 sc=V(-0.16, 0.66, 1.34), su=D(0, 0.22, 1), sf=D(-0.05, 1, -0.22),
+                 rg=V(0.46, 0.12, 1.16), rd=D(0.12, 1, 0.35), look_dir=D(0, 1, 0.15))
+    burst.update(_heels(12, a))
+    over = dict(sc=V(-0.16, 0.68, 1.37))
+    haul = dict(hip=V(0.0, -0.08, 0.92), hr=(12, -30, -2), s0=(3, 2, 0), s1=(3, 1, 0), s2=(2, 1, 0),
+                sc=V(-0.14, 0.46, 0.84), su=D(0, -0.16, 1), sf=D(-0.2, 1, 0),
+                rg=V(0.36, 0.17, 1.02), rd=D(-0.08, 1, 0.16), look_dir=D(0, 1, -0.1),
+                **_flat("l", L0), **_flat("r", R0))
+    settle = dict(hip=V(0.0, -0.06, 0.95))
+    return keys([(0, a, "io"), (6, gather, "io"), (12, burst, "snap"), (14, over, "out"), (20, haul, "io"),
+                 (24, settle, "io"), (36, stance(), "io")]), False
+
+
+@move
+def l_place():
+    """Caltrop Mines (they scatter at 0.35 s at 1.2x, frame 12-13): a quick duck behind the board, its foot set on
+    the ground and the lance laid low, as the mines are loosed round him; and up"""
+    a = stance()
+    duck = dict(hip=V(0.0, 0.02, 0.80), hr=(20, -26, -1), s0=(6, 2, 0), s1=(6, 2, 0), s2=(4, 1, 0),
+                sc=V(-0.10, 0.60, 0.69), su=D(0, -0.06, 1), sf=D(-0.05, 1, 0),
+                rg=V(0.42, 0.22, 0.90), rd=D(-0.12, 1, -0.2), look_dir=D(0, 1, -0.4))
+    duck.update(_rear_heel(22, a))
+    press = dict(hip=V(0.0, 0.02, 0.78))
+    hold = dict(hip=V(0.0, 0.02, 0.79), look_dir=D(0, 1, -0.2))
+    up = dict(hip=V(0.0, 0.02, 1.0), hr=(11, -25, -1), s0=(3, 4, 0), s1=(3, 3, 0), s2=(2, 3, 0),
+              sc=V(-0.14, 0.59, 0.78), su=D(0, -0.09, 1), sf=D(-0.22, 1, 0), rg=V(0.33, 0.24, 1.06),
+              rd=D(-0.07, 1, 0.12), look_dir=D(0, 1, 0), **_flat("r", R0))
+    return keys([(0, a, "io"), (10, duck, "io"), (13, press, "out"), (18, hold, "io"), (24, up, "io"),
+                 (32, stance(), "io")]), False
+
+
+@move
+def l_cast():
+    """the lance thrust at the sky (Spinning Hammers at frame 12, Lance Storm 13, Judgement): gathered low at the
+    hip, then driven straight up to the full reach of the arm, the chest lifted and the eyes after it; it holds, and
+    comes down the way it went"""
+    a = stance()
+    gather = dict(hip=V(0.0, 0.0, 1.0), hr=(12, -28, -1), s0=(4, 3, 0), s1=(4, 3, 0),
+                  rg=V(0.42, 0.10, 0.98), rd=D(0.0, 1, 0.5), sc=V(-0.14, 0.54, 0.78), look_dir=D(0, 1, -0.1))
+    up = dict(hip=V(0.0, 0.05, 1.10), hr=(0, -14, 0), s0=(-2, 3, 0), s1=(-4, 3, 0), s2=(-3, 2, 0),
+              rg=V(0.48, 0.10, 1.90), rd=D(0.02, 0.12, 1), rk=D(0.2, 1, 0),
+              sc=V(-0.22, 0.50, 0.84), su=D(0, -0.1, 1), sf=D(-0.35, 1, 0), look_dir=D(0.05, 1, 0.55))
+    up.update(_heels(14, a))
+    over = dict(rg=V(0.48, 0.10, 1.95), s1=(-6, 3, 0))
+    hold = dict(rg=V(0.48, 0.10, 1.90), s1=(-4, 3, 0), hip=V(0.0, 0.05, 1.095))
+    down = dict(hip=V(0.0, 0.03, 1.05), hr=(6, -22, -1), s0=(1, 4, 0), s1=(0, 3, 0), s2=(0, 3, 0),
+                rg=V(0.38, 0.20, 1.40), rd=D(-0.03, 1, 0.7), rk=D(1, 0, -0.3),
+                sc=V(-0.17, 0.56, 0.81), sf=D(-0.3, 1, 0), look_dir=D(0, 1, 0.15),
+                **_flat("l", L0), **_flat("r", R0))
+    return keys([(0, a, "io"), (5, gather, "io"), (12, up, "snap"), (14, over, "out"), (21, hold, "io"),
+                 (28, down, "io"), (36, stance(), "io")]), False
+
+
+@move
+def l_plant():
+    """Consecration (the fire lights at 0.45 s at 1.15x, frame 15): the lance lifted upright before him and its butt
+    driven into the earth like a standard, his weight coming down behind it and his head bowed over it; he holds
+    there as the ground takes fire, looks up, and draws it out"""
+    a = stance()
+    lift = dict(hip=V(0.0, 0.02, 1.10), hr=(4, -18, 0), s0=(0, 3, 0), s1=(-1, 3, 0), s2=(-1, 3, 0),
+                rg=V(0.46, 0.30, 1.44), rd=D(0.0, 0.06, 1), rk=D(0.2, 1, 0),
+                sc=V(-0.18, 0.52, 0.86), look_dir=D(0.1, 1, 0.25))
+    lift.update(_heels(10, a))
+    slam = dict(hip=V(0.0, 0.06, 0.94), hr=(14, -18, 0), s0=(4, 3, 0), s1=(4, 3, 0), s2=(3, 3, 0),
+                rg=V(0.50, 0.38, 0.99), rd=D(0.0, 0.03, 1), sc=V(-0.14, 0.56, 0.74), su=D(0, -0.06, 1),
+                look_dir=D(0.1, 1, -0.4), **_flat("l", L0), **_flat("r", R0))
+    press = dict(hip=V(0.0, 0.06, 0.92), rg=V(0.50, 0.38, 0.975))
+    hold = dict(hip=V(0.0, 0.06, 0.93), look_dir=D(0, 1, 0.05))
+    rise = dict(hip=V(0.0, 0.03, 1.04), hr=(8, -22, -1), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0),
+                rg=V(0.40, 0.28, 1.16), rd=D(-0.03, 0.7, 1), rk=D(1, 0.5, -0.2),
+                sc=V(-0.15, 0.57, 0.79), su=D(0, -0.09, 1), look_dir=D(0, 1, 0))
+    return keys([(0, a, "io"), (8, lift, "io"), (14, slam, "in"), (16, press, "out"), (25, hold, "io"),
+                 (32, rise, "io"), (41, stance(), "io")]), False
+
+
+@move
+def l_stomp():
+    """Thunder Stomp (the lightning at 0.4 s at 1.2x, frame 14): the weight goes onto the shield leg, the right knee
+    is driven up high with the lance and board lifting with it, and the sabaton is stamped down ahead with the whole
+    of him behind it; he sinks over it, then sets the foot back"""
+    a = stance()
+    r1 = (0.22, 0.14)
+    shift = dict(hip=V(-0.05, 0.04, 1.05), hr=(8, -22, 1))
+    up = dict(hip=V(-0.06, 0.04, 1.09), hr=(2, -16, 3), s0=(0, 3, 0), s1=(-2, 3, 0), s2=(-2, 2, 0),
+              rf=V(0.20, 0.12, 0.66), rfp=-18, rtb=0.0, rfy=-25,
+              rg=V(0.40, 0.14, 1.24), rd=D(-0.04, 1, 0.4), sc=V(-0.2, 0.5, 0.92), look_dir=D(0, 1, -0.2))
+    hang = dict(hip=V(-0.06, 0.05, 1.095), rf=V(0.20, 0.13, 0.67))
+    stamp = dict(hip=V(0.02, 0.08, 0.96), hr=(14, -18, -1), s0=(4, 3, 0), s1=(4, 3, 0), s2=(3, 3, 0),
+                 rg=V(0.40, 0.22, 1.0), rd=D(-0.06, 1, 0.12), sc=V(-0.14, 0.58, 0.76), look_dir=D(0, 1, -0.3),
+                 **_flat("r", r1, -25))
+    sink = dict(hip=V(0.02, 0.08, 0.90))
+    hold = dict(hip=V(0.02, 0.08, 0.92), look_dir=D(0, 1, 0))
+    back = dict(hip=V(-0.03, 0.02, 1.03), hr=(9, -24, 0), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0),
+                rg=V(0.31, 0.24, 1.09), rd=D(-0.06, 1, 0.2), sc=V(-0.15, 0.58, 0.80))
+    return keys([(0, a, "io"), (4, shift, "io"), (9, up, "io"), (11, hang, "io"), (15, stamp, "in"), (17, sink, "out"),
+                 (22, hold, "io"), (27, back, "io"), (37, stance(), "io")],
+                [(1, {"rf": V(R0[0], R0[1], ANKLE), "rfp": 0.0, "rtb": 0.0, "rfy": -50}, "io"),
+                 (4, _rear_heel(20, a), "in")],
+                step(27, "r", r1, R0, -50, dur=5, lift=0.04)), False
+
+
+@move
+def l_earth():
+    """Earthshatter (the wedge bursts at 0.5 s at 1.15x, frame 17): a step in with the shield foot as the board is
+    heaved up before his face, then its foot is driven into the ground ahead with his weight on top of it; it stands
+    there as the earth breaks; he pulls it free and steps back"""
+    a = stance()
+    lf1 = (-0.21, 0.40)
+    lift = dict(hip=V(0.0, 0.02, 1.10), hr=(0, -22, 0), s0=(-2, 3, 0), s1=(-4, 2, 0), s2=(-3, 2, 0),
+                sc=V(-0.16, 0.60, 1.44), su=D(0, -0.12, 1), sf=D(-0.1, 1, 0.12),
+                rg=V(0.44, 0.10, 1.14), rd=D(0.1, 1, 0.4), look_dir=D(0, 1, 0.05))
+    slam = dict(hip=V(0.0, 0.18, 0.88), hr=(20, -14, 0), s0=(5, 3, 0), s1=(6, 3, 0), s2=(4, 2, 0), lc=(0, -10, 0),
+                sc=V(-0.08, 0.82, 0.675), su=D(0, 0.04, 1), sf=D(0.0, 1, -0.04),
+                rg=V(0.46, 0.22, 1.0), rd=D(0.06, 1, 0.25), look_dir=D(0, 1, -0.35))
+    slam.update(_rear_heel(22, a))
+    press = dict(hip=V(0.0, 0.18, 0.85), sc=V(-0.08, 0.82, 0.668))
+    hold = dict(hip=V(0.0, 0.17, 0.86), look_dir=D(0, 1, -0.1))
+    back = dict(hip=V(0.0, -0.02, 1.03), hr=(9, -24, -1), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0), lc=(0, 0, 0),
+                sc=V(-0.14, 0.62, 0.82), su=D(0, -0.09, 1), sf=D(-0.22, 1, 0),
+                rg=V(0.32, 0.24, 1.09), rd=D(-0.05, 1, 0.22), look_dir=D(0, 1, 0))
+    back.update(_flat("r", R0))
+    return keys([(0, a, "io"), (9, lift, "io"), (16, slam, "in"), (18, press, "out"), (24, hold, "io"),
+                 (31, back, "io"), (42, stance(), "io")],
+                step(4, "l", L0, lf1, -12, dur=6, lift=0.05),
+                step(31, "l", lf1, L0, -12, dur=6, lift=0.05)), False
+
+
+@move
+def l_nova():
+    """Valor Nova (the burst at 0.42 s at 1.2x, frame 15): folded down small behind the board, head bowed, then
+    thrown open all at once: up on his toes, chest out, the board flung wide and the lance up and out, the head back;
+    it holds as the light goes out from him, and he comes back to the stance"""
+    a = stance()
+    gather = dict(hip=V(0.0, 0.0, 0.90), hr=(18, -24, -1), s0=(6, 2, 0), s1=(6, 2, 0), s2=(5, 1, 0),
+                  sc=V(-0.06, 0.52, 0.80), su=D(0, -0.05, 1), sf=D(0.05, 1, 0),
+                  rg=V(0.36, 0.20, 0.98), rd=D(-0.2, 1, 0.3), look_dir=D(0, 1, -0.45))
+    burst = dict(hip=V(0.0, 0.03, 1.10), hr=(-2, -10, 0), s0=(-3, 2, 0), s1=(-6, 2, 0), s2=(-5, 1, 0),
+                 sc=V(-0.52, 0.26, 0.92), su=D(-0.15, -0.05, 1), sf=D(-1, 0.45, 0),
+                 rg=V(0.56, 0.06, 1.40), rd=D(0.55, 0.3, 1), rk=D(0.2, 1, 0), look_dir=D(0, 1, 0.45))
+    burst.update(_heels(16, a))
+    over = dict(s1=(-8, 2, 0), rg=V(0.57, 0.06, 1.44))
+    hold = dict(s1=(-6, 2, 0), rg=V(0.56, 0.06, 1.41), hip=V(0.0, 0.03, 1.095))
+    down = dict(hip=V(0.0, 0.02, 1.05), hr=(7, -22, -1), s0=(1, 4, 0), s1=(1, 3, 0), s2=(0, 3, 0),
+                rg=V(0.40, 0.18, 1.2), rd=D(0.1, 1, 0.5), rk=D(1, 0, -0.3),
+                sc=V(-0.26, 0.48, 0.83), su=D(0, -0.09, 1), sf=D(-0.45, 1, 0), look_dir=D(0, 1, 0.05),
+                **_flat("l", L0), **_flat("r", R0))
+    return keys([(0, a, "io"), (8, gather, "io"), (15, burst, "snap"), (17, over, "out"), (24, hold, "io"),
+                 (30, down, "io"), (38, stance(), "io")]), False
+
+
+def turned(P, deg, pivot):
+    """a pose turned as one piece about the upright through a ground spot (r, f): deg + to his left"""
+    R = Matrix.Rotation(math.radians(deg), 4, 'Z')
+    o = V(pivot[0], pivot[1], 0.0)
+    Q = dict(P)
+    for k, v in P.items():
+        if k in ("hip", "lf", "rf", "rg", "sc", "lg"):
+            Q[k] = o + (R @ (v - o))
+        elif k in ("rd", "rk", "su", "sf", "ld", "lk", "look_dir"):
+            Q[k] = (R.to_3x3() @ v).normalized()
+    hr = P.get("hr", (0, 0, 0))
+    Q["hr"] = (hr[0], hr[1] + deg, hr[2])
+    Q["lfy"] = P.get("lfy", 0.0) + deg
+    Q["rfy"] = P.get("rfy", 0.0) + deg
+    return Q
+
+
+@move
+def l_spin():
+    """Lance Tempest (the two blows at 0.3 s and 0.7 s at 1.3x: the lance crosses his front at frames 12 and 27): he
+    coils to the right, then turns twice about the ball of his shield foot, upright, the lance held out level at the
+    full reach of his arm and the board drawn in tight to his chest, the free foot swinging round low; he lands the
+    second turn wide and settles back into the stance"""
+    a = stance()
+    pivot = (-0.14, 0.06)
+    # the pose that is turned: tall, feet under him, the pivot heel up, the lance out to his right and a little ahead
+    whirl = stance(hip=V(-0.06, 0.02, 1.04), hr=(4, -20, 0), s0=(0, 2, 0), s1=(0, 2, 0), s2=(0, 2, 0),
+                   lf=V(*foot_xf(pivot[0], pivot[1], 0, 18)), lfp=18, ltb=18, lfy=0,
+                   rf=V(0.30, -0.10, ANKLE + 0.05), rfp=-4, rfy=-30,
+                   rg=V(0.50, 0.16, 1.26), rd=D(1, 0.55, 0.04), rk=D(0.3, -0.4, -1),
+                   sc=V(-0.16, 0.46, 0.97), su=D(0, -0.1, 1), sf=D(-0.3, 1, 0), look_dir=D(0.5, 1, 0), look_w=0.5)
+    f0, f1 = 7.0, 38.0
+    a0, a1 = -50.0, 670.0
+    out = [(0, a, "io")]
+    for f in range(7, 39):
+        t = (f - f0) / (f1 - f0)
+        ang = lerp(a0, a1, t)
+        # he rides a little lower through each turn, the lance point dipping and rising with it
+        dip = 0.5 - 0.5 * math.cos(TAU * 2.0 * t)
+        P = dict(whirl)
+        P["hip"] = V(-0.06, 0.02, 1.04 - 0.03 * dip)
+        P["rd"] = D(1, 0.55, 0.04 - 0.1 * dip)
+        P["rf"] = V(0.30 + 0.06 * dip, -0.10, ANKLE + 0.04 + 0.03 * dip)
+        out.append((f, turned(P, ang, pivot), "lin" if f > 7 else "io"))
+    lf1, rf1 = (-0.20, 0.14), (0.24, -0.20)
+    land = dict(hip=V(0.0, 0.0, 0.98), hr=(10, -28, -1), s0=(3, 3, 0), s1=(3, 3, 0), s2=(2, 3, 0),
+                rg=V(0.40, 0.22, 1.12), rd=D(0.1, 1, 0.12), rk=D(1, 0, -0.3),
+                sc=V(-0.14, 0.54, 0.80), look_dir=D(0, 1, 0), look_w=1.0,
+                lfy=-12, rfy=-50, **_flat("l", lf1), **_flat("r", rf1))
+    end = stance(look_w=1.0)
+    # two whole turns on: the keys after them carry the 720 deg, so nothing unwinds
+    for P in (land, end):
+        hr = P["hr"]
+        P["hr"] = (hr[0], hr[1] + 720.0, hr[2])
+        P["lfy"] += 720.0
+        P["rfy"] += 720.0
+    out += [(42, land, "io"), (50, end, "io")]
+    return keys(out, step(42, "l", lf1, L0, -12, dur=4, lift=0.03), step(45, "r", rf1, R0, -50, dur=4, lift=0.03)), False
+
+
+@move
+def l_hit():
+    """a blow taken unguarded: the chest knocked back and round, the head snapped up, the lance thrown out of line, a
+    half step back with the rear foot to keep his feet; he gathers and comes back into the stance"""
+    a = stance()
+    r1 = (0.23, -0.27)
+    hit = dict(hip=V(0.0, -0.07, 1.02), hr=(0, -32, -3), s0=(-3, 2, 0), s1=(-5, 0, 0), s2=(-5, -2, 0),
+               sc=V(-0.20, 0.50, 0.78), su=D(-0.05, -0.2, 1), rg=V(0.40, 0.14, 1.12), rd=D(0.08, 1, 0.4),
+               look_dir=D(0.1, 1, 0.25))
+    peak = dict(hip=V(0.0, -0.09, 1.0), rd=D(0.1, 1, 0.46))
+    rec = dict(hip=V(0.0, -0.03, 1.04), hr=(9, -26, -1), s0=(3, 4, 0), s1=(3, 3, 0), s2=(2, 3, 0),
+               sc=V(-0.15, 0.56, 0.80), su=D(0, -0.09, 1), rg=V(0.31, 0.22, 1.10), rd=D(-0.04, 1, 0.24),
+               look_dir=D(0, 1, 0))
+    return keys([(0, a, "io"), (2, hit, "snap"), (4, peak, "out"), (11, rec, "io"), (19, stance(), "io")],
+                step(1, "r", R0, r1, -50, dur=3, lift=0.025),
+                step(11, "r", r1, R0, -50, dur=5, lift=0.03)), False
+
+
+@move
+def l_death():
+    """he goes down: struck back a step, the legs give, he drops onto his right knee behind the board, the lance
+    point falls to the ground, and he sags forward over the planted board, head down, and is still"""
+    a = stance()
+    r1 = (0.23, -0.40)
+    hit = dict(hip=V(0.0, -0.08, 1.02), hr=(0, -30, -3), s0=(-3, 2, 0), s1=(-5, 0, 0), s2=(-4, -2, 0),
+               sc=V(-0.20, 0.50, 0.78), su=D(-0.05, -0.2, 1), rg=V(0.40, 0.14, 1.12), rd=D(0.08, 1, 0.4),
+               look_dir=D(0.1, 1, 0.3))
+    reel = dict(hip=V(0.0, -0.14, 1.0), hr=(4, -26, -2), s0=(0, 3, 0), s1=(-1, 2, 0), s2=(-1, 1, 0),
+                sc=V(-0.16, 0.48, 0.76), rg=V(0.38, 0.16, 1.04), rd=D(0.04, 1, 0.2), look_dir=D(0, 1, 0.05))
+    buckle = dict(hip=V(0.0, -0.10, 0.82), hr=(14, -24, -1), s0=(5, 3, 0), s1=(5, 2, 0), s2=(4, 2, 0),
+                  sc=V(-0.13, 0.52, 0.70), su=D(0, -0.06, 1), sf=D(-0.15, 1, 0),
+                  rg=V(0.40, 0.20, 0.92), rd=D(0.06, 1, -0.02), look_dir=D(0, 1, -0.3))
+    kneel = dict(hip=V(0.02, -0.06, 0.60), hr=(20, -20, 0), s0=(8, 3, 0), s1=(9, 2, 0), s2=(8, 2, 0),
+                 sc=V(-0.12, 0.50, 0.675), su=D(0, -0.03, 1), sf=D(-0.1, 1, 0),
+                 rg=V(0.42, 0.22, 0.66), rd=D(0.08, 1, -0.24), look_dir=D(0, 1, -0.6))
+    kneel.update(_rear_heel(62, dict(rf=V(r1[0], r1[1], ANKLE), rfy=-40), "r"))
+    sag = dict(hip=V(0.02, -0.02, 0.56), hr=(28, -18, 2), s0=(11, 3, 0), s1=(13, 2, 0), s2=(12, 2, 0),
+               sc=V(-0.12, 0.50, 0.668), rg=V(0.42, 0.24, 0.52), rd=D(0.1, 1, -0.22), look_dir=D(0, 1, -1.2))
+    sag.update(_rear_heel(68, dict(rf=V(r1[0], r1[1], ANKLE), rfy=-40), "r"))
+    still = dict(hip=V(0.02, -0.02, 0.55), s1=(14, 2, 0), rg=V(0.42, 0.24, 0.50))
+    return keys([(0, a, "io"), (3, hit, "snap"), (10, reel, "io"), (19, buckle, "in"), (27, kneel, "out"),
+                 (38, sag, "io"), (50, still, "io")],
+                step(3, "r", R0, r1, -50, dur=5, lift=0.03),
+                [(20, {"rfy": -50}, "io"), (27, {"rfy": -40}, "io")]), False
+
+
+def _free_of(P):
+    """a pose's shield hand as a free fist where the board's grip would be"""
+    g, shaft, knuck = shield_fist(P["sc"], P["su"], P["sf"])
+    return {"lg": g, "ld": shaft, "lk": knuck}
+
+
+def _at_ease():
+    """the stowed idle's pose (l_uidle_loop at its start)"""
+    P = stance(hip=V(0.0, 0.0, 1.08), hr=(3, -4, 0), s0=(1, 2, 0), s1=(1.5, 1, 0), s2=(1, 1, 0),
+               lf=V(-0.18, 0.05, ANKLE), lfy=6, rf=V(0.18, -0.03, ANKLE), rfy=-10, look_dir=D(0.02, 1, -0.04))
+    free_hands(P, 0.0, 1.03, r0=0.42, r1=0.42, f0=0.03)
+    return P
+
+
+@move
+def l_udraw():
+    """the draw (the game puts lance and board in his hands at 0.16 s, frame 5): both fists go up over the shoulders
+    to the gear on his back and come forward and down with it as he drops into the stance, the right foot set back"""
+    e = _at_ease()
+    reach = dict(hip=V(0.0, 0.0, 1.07), hr=(2, -8, 0), s0=(0, 2, 0), s1=(-1, 1, 0), s2=(-2, 1, 0),
+                 rg=V(0.30, -0.10, 1.66), rd=D(0.5, -0.2, 1), rk=D(0.3, 1, 0.3), P_RE=V(0.25, 0.25, 0.35),
+                 lg=V(-0.30, -0.08, 1.60), ld=D(0.2, -0.3, 1), lk=D(-0.3, 1, 0.3), P_LE=V(-0.25, 0.25, 0.35),
+                 look_dir=D(0, 1, 0))
+    st = stance()
+    over = dict(hip=V(0.0, 0.02, 1.07), hr=(6, -20, -1), rg=V(0.36, 0.16, 1.40), rd=D(-0.1, 0.8, 1),
+                rk=D(1, 0.3, 0), P_RE=V(0.1, 0, 0), P_LE=V(-0.1, 0, 0),
+                lg=V(-0.30, 0.34, 1.28), ld=D(0, -0.2, 1), lk=D(-0.6, 1, 0))
+    end = dict(st)
+    end.update(_free_of(st))
+    end.update(P_RE=V(0, 0, 0), P_LE=V(0, 0, 0))
+    for k in ("sc", "su", "sf"):
+        end.pop(k)
+        e.pop(k, None)
+    return keys([(0, e, "io"), (5, reach, "out"), (9, over, "io"), (15, end, "io")],
+                step(6, "r", (0.18, -0.03), R0, -30, dur=4, lift=0.03), [(10, {"rfy": -50}, "io")],
+                step(10, "l", (-0.18, 0.05), L0, -3, dur=4, lift=0.03), [(14, {"lfy": -12}, "io")]), False
+
+
+@move
+def l_ustow():
+    """the stow (the game hangs lance and board on his back at 0.35 s, frame 10): he straightens out of the stance,
+    swings both up over his shoulders and lets them go, and his arms come down to his sides"""
+    st = stance()
+    begin = dict(st)
+    begin.update(_free_of(st))
+    for k in ("sc", "su", "sf"):
+        begin.pop(k)
+    up = dict(hip=V(0.0, 0.02, 1.08), hr=(4, -14, 0), s0=(0, 3, 0), s1=(0, 2, 0), s2=(-1, 2, 0),
+              rg=V(0.36, 0.14, 1.42), rd=D(-0.1, 0.7, 1), rk=D(1, 0.3, 0),
+              lg=V(-0.30, 0.32, 1.30), ld=D(0, -0.2, 1), lk=D(-0.6, 1, 0))
+    back = dict(hip=V(0.0, 0.0, 1.08), hr=(2, -8, 0), s1=(-1, 1, 0), s2=(-2, 1, 0),
+                rg=V(0.30, -0.10, 1.66), rd=D(0.5, -0.2, 1), rk=D(0.3, 1, 0.3), P_RE=V(0.25, 0.25, 0.35),
+                lg=V(-0.30, -0.08, 1.60), ld=D(0.2, -0.3, 1), lk=D(-0.3, 1, 0.3), P_LE=V(-0.25, 0.25, 0.35))
+    e = _at_ease()
+    for k in ("sc", "su", "sf"):
+        e.pop(k, None)
+    e.update(P_RE=V(0, 0, 0), P_LE=V(0, 0, 0))
+    mid = dict(rg=V(0.44, 0.02, 1.30), rd=D(0, 0.6, -0.4), lg=V(-0.44, 0.02, 1.28), ld=D(0, 0.6, -0.4),
+               P_RE=V(0.1, 0, 0), P_LE=V(-0.1, 0, 0))
+    return keys([(0, begin, "io"), (5, up, "io"), (10, back, "out"), (15, mid, "io"), (22, e, "io")],
+                step(4, "l", L0, (-0.18, 0.05), -3, dur=4, lift=0.03), [(9, {"lfy": 6}, "io")],
+                step(9, "r", R0, (0.18, -0.03), -30, dur=4, lift=0.03), [(14, {"rfy": -10}, "io")]), False
+
 
 
 ALL = ["l_idle_loop", "l_guard_loop", "l_walk_loop", "l_run_loop", "l_charge_loop", "l_gwalk_f_loop", "l_gwalk_b_loop",

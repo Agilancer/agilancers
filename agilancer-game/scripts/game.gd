@@ -8,7 +8,15 @@ static var inst: Game
 ## quarters of the screen's pixels.
 static var lite := false
 
-enum Mode { LOADING, TITLE, PLAY, DEAD }
+enum Mode { LOADING, TITLE, PLAY, DEAD, WON }
+
+## A run is ten waves. Each is cleared before the next comes; a chieftain leads the fifth, the war-chief the tenth.
+const WAVES := 10
+const WAVE_MELEE := [2, 4, 4, 5, 4, 6, 7, 7, 8, 6]
+const WAVE_SLING := [0, 0, 1, 2, 2, 2, 3, 3, 4, 3]
+const WAVE_CHIEF := [0, 0, 0, 0, 1, 0, 1, 1, 2, 2]
+const BEST_FILE := "user://agilancer_best.json"
+const GLYPHS_PER_WAVE := 3
 
 var mode := Mode.LOADING
 var world: World
@@ -22,6 +30,12 @@ var kills := 0
 var wave := 0
 var _hitstop_until := 0.0
 var _spawn_timer := 4.0
+var _queue: Array = []          # this wave's kobolds still to come out of the trees: [kind, chief, boss]
+var _phase := "wait"            # wait (the next wave is coming) | fight | cleared | reward
+var _phase_t := 2.5
+var run_t := 0.0                # seconds of fighting this run
+var stats := {}                 # kills, blocks, perfect, chains, chain (best run of chains), taken
+var record := {}                # the best run on this machine: wave, time (of a won run), kills
 var music: AudioStreamPlayer
 var amb: Array[AudioStreamPlayer] = []
 var title_cam: Camera3D
@@ -102,6 +116,7 @@ func begin(armor_set: int) -> void:
 		armor = armor_set
 		player.set_armor(armor)
 	mode = Mode.PLAY
+	_new_run()
 	hud.show_play()
 	# glide from the title view down behind the hero, who turns to face the glade as it goes
 	var from := title_cam.global_transform
@@ -122,8 +137,9 @@ func begin(armor_set: int) -> void:
 	title_cam.queue_free()
 	title_cam = null
 	player.set_controls(true)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	_spawn_timer = 2.5
+	if not TouchPad.active and not Hud.no_capture:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_phase_t = 2.5
 	_fade_music("action")
 
 
@@ -159,18 +175,166 @@ func _update_title_cam(t: float) -> void:
 
 # ---- the kobolds ---------------------------------------------------------------------------------------------------
 
+func _new_run() -> void:
+	wave = 0
+	kills = 0
+	run_t = 0.0
+	stats = {}
+	_queue.clear()
+	_phase = "wait"
+	_phase_t = 3.0
+	_load_record()
+	if player:
+		player.skills.reset_run()
+
+
+func count(key: String, v := 1.0) -> void:
+	stats[key] = float(stats.get(key, 0.0)) + v
+
+
+func best(key: String, v: float) -> void:
+	stats[key] = maxf(float(stats.get(key, 0.0)), v)
+
+
+func alive() -> int:
+	var n := 0
+	for e in enemies:
+		if is_instance_valid(e) and not e.dead:
+			n += 1
+	return n
+
+
 func _spawner(delta: float) -> void:
 	enemies = enemies.filter(func(e): return is_instance_valid(e))
-	var alive := enemies.filter(func(e): return not e.dead).size()
-	_spawn_timer -= delta
-	if _spawn_timer <= 0.0 and alive < 4 + mini(wave, 6):
-		wave += 1
-		var n := 3 + mini(wave / 2, 4)
-		_spawn_pack(n, wave % 4 == 0)
-		_spawn_timer = 10.0 if alive > 2 else 4.0
+	var n := alive()
+	match _phase:
+		"wait":
+			_phase_t -= delta
+			if _phase_t <= 0.0:
+				_start_wave(wave + 1)
+		"fight":
+			run_t += delta
+			_spawn_timer -= delta
+			if not _queue.is_empty():
+				# the rest of the wave comes on in packs of four: when the field has thinned, or at once if it is empty
+				if n == 0 or (_spawn_timer <= 0.0 and n < 5):
+					var pack: Array = []
+					while pack.size() < 4 and not _queue.is_empty():
+						pack.append(_queue.pop_front())
+					_spawn_pack(pack)
+					_spawn_timer = 6.0
+			elif n == 0:
+				_phase = "cleared"
+				_phase_t = 2.8
+				hud.announce("Wave %d cleared" % wave if wave < WAVES else "The war-chief is fallen")
+				# a breath: a third of his health back, and his mana
+				player.heal(player.hp_max * 0.33, false)
+				player.add_mp(player.mp_max)
+		"cleared":
+			_phase_t -= delta
+			if _phase_t <= 0.0:
+				if wave >= WAVES:
+					_win()
+				else:
+					_offer_rewards()
+		"reward":
+			pass
 
 
-func _spawn_pack(n: int, with_chief: bool) -> void:
+func _start_wave(n: int) -> void:
+	wave = n
+	_phase = "fight"
+	var i := clampi(n - 1, 0, WAVES - 1)
+	_queue.clear()
+	if n >= WAVES:
+		_queue.append([2, true, true])
+	for k in WAVE_CHIEF[i]:
+		_queue.append([2, true, false])
+	var rest: Array = []
+	for k in WAVE_MELEE[i]:
+		rest.append([randi() % 2, false, false])
+	for k in WAVE_SLING[i]:
+		rest.append([3, false, false])
+	rest.shuffle()
+	_queue.append_array(rest)
+	_spawn_timer = 0.0
+	hud.announce_wave(n)
+
+
+## One of three skills he has not yet, offered when a wave is cleared (and three glyph points with it).
+func _offer_rewards() -> void:
+	var pool: Array = player.skills.locked_skills()
+	pool.shuffle()
+	var offer: Array = pool.slice(0, 3)
+	player.skills.glyph_points += GLYPHS_PER_WAVE
+	if offer.is_empty():
+		rewards_done([])
+		return
+	_phase = "reward"
+	hud.show_rewards(offer, 1, wave)
+
+
+func rewards_done(picked: Array) -> void:
+	var homeless := ""
+	for id in picked:
+		if not player.skills.unlock(id):
+			homeless = id
+	_phase = "wait"
+	_phase_t = 3.0
+	if homeless != "":
+		# the bar is full: the book opens on the new skill, to be dragged onto the slot it should take
+		hud.set_book(true)
+		hud._select(homeless)
+		hud.book_note("Your bar is full. Drag %s from the book onto the slot it should replace." % Skills.DEFS[homeless].name)
+	elif not picked.is_empty():
+		hud.tip("book", hud.words("The new skill is on your bar. K opens the Skill Book to arrange it and spend glyph points",
+				"The new skill is on your buttons. The book button arranges them and spends glyph points"))
+
+
+## The war-chief, at half his health, roars and four more kobolds come out of the trees.
+func boss_call(b: Kobold) -> void:
+	hud.announce("The War-Chief calls his kin!")
+	Sfx.play_at("roar", b.global_position + Vector3(0, 2, 0), 2.0, 0.6)
+	shake(0.5, 0.4)
+	var pack: Array = []
+	for k in 4:
+		pack.append([randi() % 2, false, false])
+	_spawn_pack(pack)
+
+
+func _win() -> void:
+	mode = Mode.WON
+	_phase = "wait"
+	player.set_controls(false)
+	_save_record(true)
+	hud.show_end(true)
+	_fade_music("title")
+
+
+func _load_record() -> void:
+	record = {}
+	if FileAccess.file_exists(BEST_FILE):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(BEST_FILE))
+		if d is Dictionary:
+			record = d
+
+
+## Keeps the furthest wave reached, the most kobolds slain, and the fastest won run.
+func _save_record(won: bool) -> void:
+	var reached := wave if won else maxi(0, wave - 1)
+	record["wave"] = maxi(int(record.get("wave", 0)), reached)
+	record["kills"] = maxi(int(record.get("kills", 0)), kills)
+	if won:
+		var bt := float(record.get("time", 0.0))
+		record["time"] = run_t if bt <= 0.0 else minf(bt, run_t)
+	var f := FileAccess.open(BEST_FILE, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(record))
+		f.close()
+
+
+## A pack out of the trees: each of `pack` is [kind, chief, boss].
+func _spawn_pack(pack: Array) -> void:
 	# they come out of the trees somewhere the hero is not looking straight at, at the glade's rim
 	var pp := player.global_position
 	var fwd := -player.cam.basis_flat().z
@@ -178,7 +342,7 @@ func _spawn_pack(n: int, with_chief: bool) -> void:
 	var best_s := -INF
 	for k in 14:
 		var a := randf() * TAU
-		var p := Vector2(cos(a), sin(a)) * randf_range(World.CLEARING_R + 4.0, World.PLAY_R - 5.0)
+		var p := Vector2(cos(a), sin(a)) * randf_range(World.CLEARING_R + 3.0, World.FIGHT_R + 5.0)
 		var to := Vector3(p.x, 0, p.y) - Vector3(pp.x, 0, pp.z)
 		var s := -absf(to.normalized().dot(fwd) - 0.3) + randf() * 0.4
 		if to.length() < 14.0:
@@ -188,10 +352,9 @@ func _spawn_pack(n: int, with_chief: bool) -> void:
 		if s > best_s:
 			best_s = s
 			best = p
-	for i in n:
+	for i in pack.size():
 		var k := Kobold.new()
-		var chief := with_chief and i == 0
-		k.setup(randi() % 2 if not chief else 2, chief)
+		k.setup(int(pack[i][0]), bool(pack[i][1]), wave, bool(pack[i][2]))
 		add_child(k)
 		var off := Vector2(randf_range(-3, 3), randf_range(-3, 3))
 		var at := best + off
@@ -247,6 +410,7 @@ func enemies_line(origin: Vector3, dir: Vector3, reach: float, width: float) -> 
 
 func on_enemy_died(e: Kobold) -> void:
 	kills += 1
+	count("kills")
 	hud.on_kill(kills)
 
 
@@ -443,7 +607,8 @@ func callout(at: Vector3, text: String, color := Color(1, 1, 1), big := false) -
 
 func player_died() -> void:
 	mode = Mode.DEAD
-	hud.show_dead()
+	_save_record(false)
+	hud.show_end(false)
 	_fade_music("ambient")
 
 
@@ -452,12 +617,12 @@ func respawn() -> void:
 		if is_instance_valid(e):
 			e.queue_free()
 	enemies.clear()
-	wave = 0
+	_new_run()
 	var sp := World.START
 	player.revive(Vector3(sp.x, world.height_at(sp.x, sp.z) + 0.05, sp.z))
+	player.set_controls(true)
 	mode = Mode.PLAY
 	hud.show_play()
-	_spawn_timer = 4.0
 	_fade_music("action")
 
 

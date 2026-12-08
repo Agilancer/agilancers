@@ -1,8 +1,10 @@
 ## Touch controls for phones and tablets. The left thumb moves him with a stick that appears where it lands; the right
 ## thumb turns the camera by dragging anywhere that is not a button, and works a cluster of round buttons at the
-## bottom right: the lance (the bar's first slot) under the thumb, the tower shield (the hold skill) beside it, the
-## rest of the bar in two arcs round them and a short column up the edge, and the chain when one is on offer. Dragging
-## off a button that is held turns the camera too, so he can be steered behind a raised shield with one thumb.
+## bottom right, none further than a thumb's reach (330 units) from the lance: the lance (the bar's first slot) under
+## the thumb, the tower shield (the hold skill) beside it, the chain straight above it when one is on offer, the
+## evade between them, and six more skills on an arc beyond, with a pager at its foot for the rest of the bar.
+## Dragging off a button that is held turns the camera too, so he can be steered behind a raised shield with one
+## thumb.
 ##
 ## The buttons press the same input actions the keys do (slot_0..14, chain, move_*), so nothing else in the game
 ## knows which is in use. It turns itself on at the first touch (or at once on a phone, or with --touch, which also
@@ -25,6 +27,20 @@ var _slots: Array = []          # the fifteen, by slot
 var _chain: Btn
 var _book: Btn
 var _menu: Btn
+var _pager: Btn
+var page := 0
+var pages := 1
+var _other: Array = []          # the slots on the pages not showing (the pager lights when one of them is ready)
+
+## What each button says under its icon.
+const LABELS := {"combo": "Lance", "stand_fast": "Shield", "shield_counter": "Counter", "shield_bash": "Bash",
+	"shield_barrage": "Barrage", "wallop": "Wallop", "debilitate": "Cripple", "lockdown_blow": "Lockdown",
+	"backstep": "Evade", "challenging_shout": "Shout", "leash": "Leash", "chained_leash": "Chains",
+	"onslaught": "Charge", "charging_lunge": "Lunge", "intercept": "Intercept", "super_leap": "Leap",
+	"spring_attack": "Spring", "comet_crash": "Comet", "spiked_bombs": "Bombs", "caltrop_mines": "Mines",
+	"spinning_hammers": "Hammers", "consecration": "Fire", "thunder_stomp": "Thunder", "earthshatter": "Earth",
+	"lance_tempest": "Tempest", "lance_storm": "Storm", "judgement": "Judge", "valor_nova": "Nova",
+	"iron_will": "Iron", "adrenaline_rush": "Rush"}
 var _stick_id := -1
 var _stick_o := Vector2.ZERO    # where the stick's base sits while held
 var _stick_v := Vector2.ZERO    # -1..1, y down
@@ -54,6 +70,7 @@ func _ready() -> void:
 	_chain = _make("chain")
 	_book = _make("book")
 	_menu = _make("menu")
+	_pager = _make("pager")
 	var args := OS.get_cmdline_user_args() + OS.get_cmdline_args()
 	forced = args.has("--touch")
 	if forced:
@@ -140,7 +157,7 @@ func safe() -> Array[float]:
 func _playing() -> bool:
 	var g := Game.inst
 	return g != null and g.mode == Game.Mode.PLAY and g.player != null and g.player.controls \
-			and not hud.book_open and not hud.menu_open
+			and not hud.book_open and not hud.menu_open and not hud.rewards_open
 
 
 # ---- where everything sits --------------------------------------------------------------------------------------------
@@ -162,12 +179,17 @@ func _place() -> void:
 	var H: float = size.y - float(m[3])
 	var bar: Array = Game.inst.player.skills.bar if Game.inst and Game.inst.player else []
 	var c := Vector2(W - 175.0, H - 200.0)
-	# the lance under the thumb, the shield (whichever skill is held) beside it
+	# the lance under the thumb, the shield (whichever skill is held) beside it, the evade between them
 	var guard := -1
+	var evade := -1
 	for i in bar.size():
-		if i > 0 and bar[i] != "" and Skills.DEFS[bar[i]].get("hold", false):
+		if i == 0 or bar[i] == "":
+			continue
+		var d: Dictionary = Skills.DEFS[bar[i]]
+		if guard < 0 and d.get("hold", false):
 			guard = i
-			break
+		elif evade < 0 and String(d.tags).contains("Evade"):
+			evade = i
 	for b in _slots:
 		b.visible = false
 	var rest: Array = []
@@ -175,20 +197,27 @@ func _place() -> void:
 		if i == 0:
 			_put(_slots[0], c, 196.0)
 		elif i == guard:
-			_put(_slots[i], c + Vector2(-282.0, 84.0), 148.0)
+			_put(_slots[i], c + Vector2(-190.0, -5.0), 148.0)
+		elif i == evade:
+			_put(_slots[i], c + Vector2(-150.0, -135.0), 100.0)
 		elif bar[i] != "":
 			rest.append(i)
-	# then the bar in its order: four close round the lance, six in the arc beyond, three up the edge
-	var spots: Array = []
-	for k in 4:
-		spots.append([_polar(c, 256.0, 90.0 + 26.5 * k), 110.0])
-	for k in 6:
-		spots.append([_polar(c, 408.0, 91.0 + 15.2 * k), 102.0])
-	for k in 3:
-		spots.append([Vector2(W - 64.0, c.y - 322.0 - 100.0 * k), 90.0])
-	for k in mini(rest.size(), spots.size()):
-		_put(_slots[rest[k]], spots[k][0], spots[k][1])
-	_put(_chain, c + Vector2(-452.0, 96.0), 128.0)
+	# the rest of the bar in its order on the arc beyond: six to a page (seven if that is all of them)
+	var per := 7 if rest.size() <= 7 else 6
+	pages = maxi(1, int(ceil(rest.size() / float(per))))
+	page = clampi(page, 0, pages - 1)
+	for k in per:
+		var idx := page * per + k
+		if idx < rest.size():
+			_put(_slots[rest[idx]], _polar(c, 334.0, 92.0 + 18.0 * k), 102.0)
+	_pager.visible = pages > 1
+	_other.clear()
+	for k in rest.size():
+		if k < page * per or k >= (page + 1) * per:
+			_other.append(rest[k])
+	if pages > 1:
+		_put(_pager, _polar(c, 334.0, 200.0), 96.0)
+	_put(_chain, c + Vector2(-10.0, -190.0), 140.0)
 	# the book and the pause menu: top left under his health, out of both thumbs' way
 	_put(_menu, Vector2(m[0] + 74.0, m[1] + 178.0), 76.0)
 	_put(_book, Vector2(m[0] + 166.0, m[1] + 178.0), 76.0)
@@ -206,7 +235,7 @@ func _process(delta: float) -> void:
 	if not active:
 		return
 	# the buttons give way to the book (whose bar they stand for) and to the menu
-	visible = hud != null and not hud.book_open and not hud.menu_open
+	visible = hud != null and not hud.book_open and not hud.menu_open and not hud.rewards_open
 	var bar: Array = Game.inst.player.skills.bar if Game.inst and Game.inst.player else []
 	var key := ",".join(bar)
 	if key != _bar_key or size != _size_key:
@@ -302,6 +331,10 @@ func _down(idx: int, at: Vector2) -> void:
 				Input.action_press("slot_%d" % b.i)
 			"chain":
 				Input.action_press("chain")
+			"pager":
+				page = (page + 1) % pages
+				_bar_key = ""
+				Sfx.play("ui_hover", -10.0, 1.2)
 			"book":
 				_release_all()
 				hud.set_book(true)
@@ -326,7 +359,7 @@ func _drag(idx: int, at: Vector2, rel: Vector2) -> void:
 		_look(rel)
 	elif _held.has(idx):
 		_dragged[idx] += rel.length()
-		if _dragged[idx] > 16.0:
+		if _dragged[idx] > 30.0:
 			_look(rel)
 
 
@@ -429,11 +462,30 @@ class Btn extends Control:
 		# pressed: it sinks a little
 		var s := 0.93 if down else 1.0 + pop * 0.05
 		draw_set_transform(c * (1.0 - s), 0.0, Vector2(s, s))
-		if kind == "book" or kind == "menu":
+		# idle buttons sit back a little so the fight shows through; the one under the thumb is solid
+		modulate.a = 1.0 if (down or (kind == "chain" and offer)) else 0.8
+		if kind == "book" or kind == "menu" or kind == "pager":
 			draw_circle(c, rad, Color(0.03, 0.025, 0.02, 0.62), true, -1.0, true)
 			draw_arc(c, rad - 1.0, 0.0, TAU, 40, Color(gold, 0.85), 2.0, true)
 			var col := Color(0.95, 0.88, 0.72)
-			if kind == "menu":
+			if kind == "pager":
+				# the bar's other page: two chevrons, and a dot for each page
+				for k in 2:
+					var x := c.x - 9.0 + k * 14.0
+					draw_polyline(PackedVector2Array([Vector2(x - 6, c.y - 16), Vector2(x + 4, c.y - 5), Vector2(x - 6, c.y + 6)]), col, 3.0, true)
+				var n: int = TouchPad.inst.pages
+				for k in n:
+					var on := k == TouchPad.inst.page
+					draw_circle(Vector2(c.x + (k - (n - 1) * 0.5) * 14.0, c.y + rad * 0.52), 4.0 if on else 3.0, col if on else Color(col, 0.4), true, -1.0, true)
+				# something on the page not showing is ready: a gold light on the rim
+				if sk:
+					for i2 in TouchPad.inst._other:
+						var oid := str(sk.bar[i2])
+						if oid != "" and sk.usable(oid):
+							draw_arc(c, rad - 1.0, 0.0, TAU, 40, Color(1.0, 0.84, 0.45, 0.95), 3.5, true)
+							draw_circle(c + Vector2(rad * 0.62, -rad * 0.62), 7.0, Color(1.0, 0.86, 0.45), true, -1.0, true)
+							break
+			elif kind == "menu":
 				for k in 3:
 					var y := c.y + (k - 1) * rad * 0.3
 					draw_line(Vector2(c.x - rad * 0.38, y), Vector2(c.x + rad * 0.38, y), col, 3.0, true)
@@ -463,8 +515,9 @@ class Btn extends Control:
 		draw_circle(c, rad, Color(col.r * 0.09, col.g * 0.09, col.b * 0.11, 0.8), true, -1.0, true)
 		draw_circle(c + Vector2(0, -rad * 0.08), rad * 0.8, Color(col.r * 0.5 * dim, col.g * 0.5 * dim, col.b * 0.5 * dim, 0.32), true, -1.0, true)
 		draw_circle(c + Vector2(0, -rad * 0.12), rad * 0.52, Color(col.r * 0.7 * dim, col.g * 0.7 * dim, col.b * 0.7 * dim, 0.34), true, -1.0, true)
-		var side := rad * 1.28
-		var ir := Rect2(c - Vector2(side, side) * 0.5, Vector2(side, side))
+		var labelled := kind != "chain" and TouchPad.LABELS.has(id)
+		var side := rad * (1.12 if labelled else 1.28)
+		var ir := Rect2(c - Vector2(side, side) * 0.5 - Vector2(0, rad * 0.12 if labelled else 0.0), Vector2(side, side))
 		var em := col.lerp(Color(1, 0.98, 0.92), 0.62) * Color(dim, dim, dim, 1)
 		Hud._emblem(self, d.icon, ir, Color(0, 0, 0, 0.55), Vector2(1.6, 1.8) * side / 56.0)
 		Hud._emblem(self, d.icon, ir, em, Vector2.ZERO)
@@ -492,10 +545,14 @@ class Btn extends Control:
 			draw_arc(c, rad - 1.5, 0.0, TAU, 56, Color(gold, 1.0 if down else 0.8), 3.5 if down else 2.5, true)
 		if kind == "chain":
 			# the time left to take it, as the rim burning down
-			var left := clampf((sk.chain_until - sk.now()) / 2.2, 0.0, 1.0)
+			var left := clampf((sk.chain_until - sk.now()) / Skills.CHAIN_WINDOW, 0.0, 1.0)
 			draw_arc(c, rad + 8.0, -PI / 2, -PI / 2 + TAU * left, 56, Color(1.0, 0.9, 0.6, 0.95), 4.0, true)
-		if d.get("hold", false):
-			Hud.text_c(self, Rect2(0, size.y * 0.7, size.x, size.y * 0.2), "HOLD", int(rad * 0.24), Color(0.95, 0.9, 0.78, 0.9), Hud.font_title(), 3)
+		if labelled:
+			# its name, so three shields are not told apart by squinting
+			var txt: String = TouchPad.LABELS[id]
+			if d.get("hold", false):
+				txt = "Hold"
+			Hud.text_c(self, Rect2(0, size.y * 0.69, size.x, size.y * 0.2), txt, maxi(15, int(rad * 0.32)), Color(1.0, 0.95, 0.84, 0.95 * (0.7 if dim < 1.0 else 1.0)), Hud.font_body(), 4)
 		if down:
 			draw_circle(c, rad - 1.0, Color(1.0, 0.92, 0.7, 0.16), true, -1.0, true)
 		# the bar's own flash: taken, or refused
