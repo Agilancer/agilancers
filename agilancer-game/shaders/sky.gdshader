@@ -20,7 +20,12 @@ void sky() {
 	float s = max(dot(d, sd), 0.0);
 	col += LIGHT0_COLOR * LIGHT0_ENERGY * (pow(s, sun_size) * 60.0 + pow(s, 120.0) * 0.6 + pow(s, 12.0) * 0.18 + pow(s, 3.0) * 0.06);
 	if (up > 0.0 && !AT_CUBEMAP_PASS) {
+#ifdef LITE
+		// the phone tier's clouds stand still: a sky that moves has its reflection drawn again every frame
+		vec2 uv = d.xz / (up + 0.1) * 1.3;
+#else
 		vec2 uv = d.xz / (up + 0.1) * 1.3 + vec2(TIME * 0.006, TIME * 0.0025);
+#endif
 		float n = fbm(uv);
 		float n2 = fbm(uv * 2.9 + 3.1);
 		float c = smoothstep(cover, cover + 0.25, n * 0.8 + n2 * 0.3) * smoothstep(0.0, 0.22, up);

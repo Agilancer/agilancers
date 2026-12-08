@@ -15,6 +15,15 @@ const FIGHT_R := 24.0              # the hero's fence: the lit meadow, where the
 const RUIN_AT := Vector2(-2.0, -31.0)
 const START := Vector3(0.0, 0.0, 1.0)
 
+## The phone and browser tier's grass: about a sixth of the blades. Long grass only round the hero's feet, each clump
+## twice as wide; the far sward nearer and sparser; fewer tufts and flowers, and plainer flowers.
+static var grass_layers_lite := [
+	{"mesh": "GrassNear", "spacing": 0.27, "r_out": 9.0, "band_out": 3.0, "salt": 0, "thin": 1.9},
+	{"mesh": "GrassFar", "spacing": 0.58, "r_in": 9.0, "band_in": 3.0, "r_out": 42.0, "band_out": 10.0, "salt": 100, "widen": 0.35, "thin": 2.0},
+	{"mesh": "GrassTuft", "spacing": 1.76, "r_out": 30.0, "band_out": 8.0, "salt": 200, "size": 0.9, "patch_freq": 0.06, "patch_cover": 0.42, "patch_fill": 0.8},
+	{"mesh": "Flower", "spacing": 0.96, "r_out": 26.0, "band_out": 8.0, "salt": 300, "size": 1.6, "patch_freq": 0.07, "patch_cover": 0.4, "patch_fill": 0.7, "lod": 0.4},
+]
+
 static var grass_layers := [
 	{"mesh": "GrassNear", "spacing": 0.16, "r_out": 22.0, "band_out": 6.0, "salt": 0},
 	{"mesh": "GrassFar", "spacing": 0.34, "r_in": 22.0, "band_in": 6.0, "r_out": 62.0, "band_out": 12.0, "salt": 100, "widen": 0.35},
@@ -45,6 +54,126 @@ var _rng := RandomNumberGenerator.new()
 
 func _init() -> void:
 	inst = self
+
+
+static var _lite_shaders := {}
+
+## A world shader. The phone and browser tier (Game.lite) gets the same shader built with LITE defined: fewer
+## pictures and far less noise a pixel (see each shader).
+static func shader(path: String) -> Shader:
+	var base: Shader = load(path)
+	if not Game.lite:
+		return base
+	if not _lite_shaders.has(path):
+		var code := base.code
+		var nl := code.find("
+", code.find("shader_type"))
+		var sh := Shader.new()
+		sh.code = code.substr(0, nl + 1) + "#define LITE
+" + code.substr(nl + 1)
+		_lite_shaders[path] = sh
+	return _lite_shaders[path]
+
+
+static var _lod_cache := {}
+
+## One of a mesh's own lower-detail versions (the importer makes a ladder of them): the one whose triangle count
+## is nearest to `share` of the whole. MultiMeshes never pick these for themselves, so the phone tier's trees are
+## handed them outright.
+static func lod_mesh(mesh: Mesh, share: float) -> Mesh:
+	var key := [mesh, share]
+	if _lod_cache.has(key):
+		return _lod_cache[key]
+	var out := ArrayMesh.new()
+	var changed := false
+	for si in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(si)
+		var d: Dictionary = RenderingServer.mesh_get_surface(mesh.get_rid(), si)
+		var full: int = d.get("index_count", 0)
+		var wide: bool = int(d.get("vertex_count", 0)) > 65535
+		var best: PackedByteArray
+		var best_err := absf(1.0 - share)
+		for l in d.get("lods", []):
+			var bytes: PackedByteArray = l.index_data
+			var err := absf(float(bytes.size() / (4 if wide else 2)) / maxf(1.0, full) - share)
+			if err < best_err:
+				best_err = err
+				best = bytes
+		if not best.is_empty():
+			var idx := PackedInt32Array()
+			if wide:
+				idx = best.to_int32_array()
+			else:
+				idx.resize(best.size() / 2)
+				for k in idx.size():
+					idx[k] = best.decode_u16(k * 2)
+			arr[Mesh.ARRAY_INDEX] = idx
+			changed = true
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var res: Mesh = out if changed else mesh
+	_lod_cache[key] = res
+	return res
+
+
+## A crown of leaf cards with every other card left out and the rest drawn larger: far crowns in the phone tier.
+static func thin_cards(mesh: Mesh, grow := 1.32) -> Mesh:
+	var key := [mesh, "thin"]
+	if _lod_cache.has(key):
+		return _lod_cache[key]
+	var out := ArrayMesh.new()
+	for si in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(si)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		# cards are the mesh's separate pieces: join vertices that share a triangle
+		var parent := PackedInt32Array()
+		parent.resize(verts.size())
+		for k in verts.size():
+			parent[k] = k
+		for t in range(0, idx.size(), 3):
+			for e in 2:
+				var a := idx[t + e]
+				var b := idx[t + e + 1]
+				while parent[a] != a:
+					parent[a] = parent[parent[a]]
+					a = parent[a]
+				while parent[b] != b:
+					parent[b] = parent[parent[b]]
+					b = parent[b]
+				if a != b:
+					parent[maxi(a, b)] = mini(a, b)
+		var root := PackedInt32Array()
+		root.resize(verts.size())
+		var sum := {}
+		var cnt := {}
+		for k in verts.size():
+			var r := k
+			while parent[r] != r:
+				r = parent[r]
+			root[k] = r
+			sum[r] = sum.get(r, Vector3.ZERO) + verts[k]
+			cnt[r] = cnt.get(r, 0) + 1
+		var keep := {}
+		var order := sum.keys()
+		order.sort()
+		for k in order.size():
+			if k % 2 == 0:
+				keep[order[k]] = sum[order[k]] / float(cnt[order[k]])
+		for k in verts.size():
+			if keep.has(root[k]):
+				var c: Vector3 = keep[root[k]]
+				verts[k] = c + (verts[k] - c) * grow
+		var kept := PackedInt32Array()
+		for t in range(0, idx.size(), 3):
+			if keep.has(root[idx[t]]):
+				kept.append(idx[t])
+				kept.append(idx[t + 1])
+				kept.append(idx[t + 2])
+		arr[Mesh.ARRAY_VERTEX] = verts
+		arr[Mesh.ARRAY_INDEX] = kept
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_lod_cache[key] = out
+	return out
 
 
 ## Builds the whole place. Yields between stages so the loading screen can draw (progress 0..1 via callback).
@@ -250,7 +379,7 @@ func _build_terrain() -> void:
 	mi.name = "Terrain"
 	mi.mesh = mesh
 	terrain_mat = ShaderMaterial.new()
-	terrain_mat.shader = load("res://shaders/terrain.gdshader")
+	terrain_mat.shader = shader("res://shaders/terrain.gdshader")
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	for j in n:
 		for i in n:
@@ -271,6 +400,8 @@ func _build_terrain() -> void:
 	terrain_mat.set_shader_parameter("stones_n", _tex("road_stones_d"))
 	_lap("terrain textures")
 	mi.material_override = terrain_mat
+	if Game.lite:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	# collision: a height map the size of the land
 	var body := StaticBody3D.new()
@@ -293,7 +424,7 @@ func _build_environment() -> void:
 	env = Environment.new()
 	var sky := Sky.new()
 	var sm := ShaderMaterial.new()
-	sm.shader = load("res://shaders/sky.gdshader")
+	sm.shader = shader("res://shaders/sky.gdshader")
 	sky.sky_material = sm
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
@@ -405,10 +536,13 @@ func _build_environment() -> void:
 	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_fade_start = 0.85
 	if Game.lite:
-		# a phone: two shadow splits over the glade, not four over the whole wood
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = 70.0
-		sun.directional_shadow_split_1 = 0.2
+		# a phone: one shadow map over the fight (every further split draws the wood again), smaller and less filtered
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = 38.0
+		sun.directional_shadow_fade_start = 0.75
+		sun.shadow_blur = 0.8
+		RenderingServer.directional_shadow_atlas_set_size(2048, true)
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	add_child(sun)
 	# a cool fill from the open sky opposite the sun: the shadow sides read blue, not grey-black
 	var fill := DirectionalLight3D.new()
@@ -427,7 +561,7 @@ func _build_environment() -> void:
 func _build_air() -> void:
 	motes = GPUParticles3D.new()
 	motes.name = "Motes"
-	motes.amount = 900
+	motes.amount = 300 if Game.lite else 900
 	motes.lifetime = 14.0
 	motes.preprocess = 14.0
 	motes.visibility_aabb = AABB(Vector3(-40, -5, -40), Vector3(80, 25, 80))
@@ -505,11 +639,28 @@ func _soft_dot() -> Texture2D:
 	return t
 
 
+var _grass_chunks: Array = []      # [{node, lo, hi}]: each chunk's reach about the hero, in metres
+var _grass_at := Vector3.INF
+var grass_density := 1.0
+const GRASS_SLACK := 1.5           # how far the hero may walk before the chunks' bounds are moved after him
+
 func follow(pos: Vector3) -> void:
 	for m in grass_mats:
 		m.set_shader_parameter("center", pos)
 	if motes:
 		motes.global_position = Vector3(pos.x, height_at(pos.x, pos.z) + 4.0, pos.z)
+	if _grass_at == Vector3.INF or Vector2(pos.x - _grass_at.x, pos.z - _grass_at.z).length() > GRASS_SLACK:
+		_grass_at = pos
+		for c in _grass_chunks:
+			(c.node as MultiMeshInstance3D).custom_aabb = AABB(Vector3(pos.x + c.lo.x, h_min - 1.0, pos.z + c.lo.y), Vector3(c.hi.x - c.lo.x, h_max - h_min + 4.0, c.hi.y - c.lo.y))
+
+
+## Draws this share of the grass (the phone tier lowers it when the frame rate cannot be held).
+func set_grass_density(share: float) -> void:
+	grass_density = share
+	for c in _grass_chunks:
+		var mm: MultiMesh = (c.node as MultiMeshInstance3D).multimesh
+		mm.visible_instance_count = -1 if share >= 0.999 else int(mm.instance_count * share)
 
 
 # ---- the old wood -------------------------------------------------------------------------------------------------------
@@ -585,10 +736,21 @@ func _build_trees() -> void:
 
 ## Splits a kind's instances into 40 m cells, one MultiMesh each, so whole cells drop out of view and out of the
 ## shadow passes. Every instance gets two random numbers (INSTANCE_CUSTOM.rg) for tint and sway phase.
+##
+## The phone tier sorts them into three rings about the meadow first (the hero never leaves it, so a tree's ring
+## never changes): the near ring keeps a sixth of each trunk's triangles, the further rings far fewer, half the
+## leaf cards, larger cells (fewer things to draw) and no shadows.
 func _place_chunked(kind: String, part: String, mesh: Mesh, xs: Array, max_dist := 0.0) -> void:
 	var cells := {}
 	for t in xs:
-		var key := Vector2i(floori(t.origin.x / 40.0), floori(t.origin.z / 40.0))
+		var ring := 0
+		var size := 40.0
+		if Game.lite:
+			var r := Vector2(t.origin.x, t.origin.z).length()
+			ring = 0 if r < LITE_RINGS[0] else (1 if r < LITE_RINGS[1] else 2)
+			# (small things, ferns, bushes and stones, go in large cells throughout: each cell is a thing to draw)
+			size = 40.0 if ring == 0 and _tris(mesh) > 600 else 80.0
+		var key := Vector3i(floori(t.origin.x / size), floori(t.origin.z / size), ring)
 		if not cells.has(key):
 			cells[key] = []
 		cells[key].append(t)
@@ -600,15 +762,51 @@ func _place_chunked(kind: String, part: String, mesh: Mesh, xs: Array, max_dist 
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
 		mm.mesh = mesh
+		if Game.lite:
+			if part == "Leaves":
+				if key.z > 0 and _tris(mesh) > 1000:
+					mm.mesh = thin_cards(mesh)
+					if key.z > 1:
+						mm.mesh = thin_cards(mm.mesh, 1.25)     # the furthest crowns: a quarter of the cards
+			elif _tris(mesh) > 600:
+				mm.mesh = lod_mesh(mesh, [0.15, 0.06, 0.03][key.z])
 		mm.instance_count = list.size()
 		for k in list.size():
 			mm.set_instance_transform(k, list[k])
 			mm.set_instance_custom_data(k, Color(rng.randf(), rng.randf(), 0, 0))
 		var mmi := _add_multimesh(kind, part, mm)
+		if key.z > 0 or (Game.lite and kind.begins_with("Fern")):
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif Game.lite and _tris(mesh) > 1000:
+			# a near tree's shadow is cast by a plainer copy of it (a shadow shows none of the detail)
+			var sm := MultiMesh.new()
+			sm.transform_format = MultiMesh.TRANSFORM_3D
+			sm.use_custom_data = true
+			sm.mesh = thin_cards(mesh) if part == "Leaves" else lod_mesh(mesh, 0.04)
+			sm.instance_count = list.size()
+			for k in list.size():
+				sm.set_instance_transform(k, list[k])
+				sm.set_instance_custom_data(k, mm.get_instance_custom_data(k))
+			var shadow := _add_multimesh(kind, part, sm)
+			shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if max_dist > 0.0:
 			mmi.visibility_range_end = max_dist
 			mmi.visibility_range_end_margin = 12.0
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
+
+const LITE_RINGS := [62.0, 104.0]
+
+var _tri_cache := {}
+
+func _tris(mesh: Mesh) -> int:
+	if not _tri_cache.has(mesh):
+		var n := 0
+		for si in mesh.get_surface_count():
+			n += int(RenderingServer.mesh_get_surface(mesh.get_rid(), si).get("index_count", 0)) / 3
+		_tri_cache[mesh] = n
+	return _tri_cache[mesh]
 
 
 func _add_multimesh(kind: String, part: String, mm: MultiMesh) -> MultiMeshInstance3D:
@@ -630,7 +828,7 @@ func _tree_material(kind: String, part: String) -> ShaderMaterial:
 		return _mat_cache[key]
 	var mat := ShaderMaterial.new()
 	if part == "Leaves":
-		mat.shader = load("res://shaders/leaves.gdshader")
+		mat.shader = shader("res://shaders/leaves.gdshader")
 		var lt := "leaves_2_c"
 		if kind.begins_with("Pine"):
 			lt = "pine_2_c"
@@ -649,14 +847,14 @@ func _tree_material(kind: String, part: String) -> ShaderMaterial:
 			mat.set_shader_parameter("tint_a", Color(0.42, 0.52, 0.34))
 			mat.set_shader_parameter("tint_b", Color(0.6, 0.66, 0.42))
 	elif part == "Stone":
-		mat.shader = load("res://shaders/stone.gdshader")
+		mat.shader = shader("res://shaders/stone.gdshader")
 		mat.set_shader_parameter("stone", _tex("granite_1_c"))
 		mat.set_shader_parameter("stone_n", _tex("granite_1_d"))
 		mat.set_shader_parameter("moss", _tex("moss_1_c"))
 		mat.set_shader_parameter("moss_n", _tex("moss_1_d"))
 		mat.set_shader_parameter("mossiness", 1.0)
 	else:
-		mat.shader = load("res://shaders/bark.gdshader")
+		mat.shader = shader("res://shaders/bark.gdshader")
 		var bt := "pine_bark_2" if kind.begins_with("Pine") else "bark_2"
 		mat.set_shader_parameter("bark", _tex(bt + "_c"))
 		mat.set_shader_parameter("bark_n", _tex(bt + "_d"))
@@ -806,7 +1004,7 @@ func _build_ruins() -> void:
 	r.name = "Ruins"
 	r.position = Vector3(RUIN_AT.x, height_at(RUIN_AT.x, RUIN_AT.y) - 0.15, RUIN_AT.y)
 	add_child(r)
-	var stone_sh: Shader = load("res://shaders/stone.gdshader")
+	var stone_sh: Shader = shader("res://shaders/stone.gdshader")
 	# each kind of mesh: [picture, second picture, repeats per metre, picture aspect, desaturation, tint, mossiness,
 	# moss on what faces the sky, wall-sized grime, stone-to-stone brightness]
 	var looks := {
@@ -833,7 +1031,7 @@ func _build_ruins() -> void:
 			continue
 		if "leaves" in nm:
 			var lm := ShaderMaterial.new()
-			lm.shader = load("res://shaders/leaves.gdshader")
+			lm.shader = shader("res://shaders/leaves.gdshader")
 			lm.set_shader_parameter("leaf_tex", _tex("leaves_4_c"))
 			lm.set_shader_parameter("leaf_n", _tex("leaves_4_d"))
 			lm.set_shader_parameter("shade_h", Vector2(-1.0, 6.0))
@@ -897,19 +1095,14 @@ func _build_grass() -> void:
 			var short := clampf(1.0 - smoothstep(10.0, 18.0, Vector2(-HALF + i, -HALF + j).length()) + worn[k], 0.0, 1.0)
 			img.set_pixel(i, j, Color((heights[k] - h_min) / span, g, short))
 	var field := ImageTexture.create_from_image(img)
-	var shader: Shader = load("res://shaders/grass.gdshader")
-	for layer in grass_layers:
+	var grass_sh: Shader = shader("res://shaders/grass.gdshader")
+	for layer in (grass_layers_lite if Game.lite else grass_layers):
 		var L: Dictionary = (layer as Dictionary).duplicate()
-		if Game.lite:
-			# a phone: a third of the blades, each a little wider, and the far sward drawn less far
-			L.spacing = float(L.spacing) * 1.6
-			if L.mesh == "GrassNear" or L.mesh == "GrassFar":
-				L["thin"] = 1.5
-			if L.mesh == "GrassFar":
-				L.r_out = 48.0
 		var mesh: Mesh = meshes.get(L.mesh)
 		if mesh == null:
 			continue
+		if L.has("lod"):
+			mesh = lod_mesh(mesh, L.lod)
 		var sp: float = L.spacing
 		var r_out: float = L.r_out + sp * 2.0
 		var r_in: float = maxf(0.0, L.get("r_in", 0.0) - L.get("band_in", 0.0) - sp * 2.0)
@@ -920,17 +1113,8 @@ func _build_grass() -> void:
 				var d := Vector2(i, j).length() * sp
 				if d <= r_out and d >= r_in:
 					offs.append(Vector2(i, j))
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = mesh
-		mm.instance_count = offs.size()
-		for k in offs.size():
-			mm.set_instance_transform(k, Transform3D.IDENTITY)
-			mm.set_instance_custom_data(k, Color(offs[k].x, 0, offs[k].y, 0))
-		mm.custom_aabb = AABB(Vector3(-HALF, -50, -HALF), Vector3(SIZE, 200, SIZE))
 		var mat := ShaderMaterial.new()
-		mat.shader = shader
+		mat.shader = grass_sh
 		mat.set_shader_parameter("field", field)
 		mat.set_shader_parameter("field_origin", Vector2(-HALF - 0.5, -HALF - 0.5))
 		mat.set_shader_parameter("field_size", float(n))
@@ -950,15 +1134,51 @@ func _build_grass() -> void:
 		mat.set_shader_parameter("patch_fill", L.get("patch_fill", 1.0))
 		mat.set_shader_parameter("widen", L.get("widen", 0.0))
 		mat.set_shader_parameter("thin", L.get("thin", 1.0))
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Grass_" + String(L.mesh)
-		mmi.multimesh = mm
-		mmi.material_override = mat
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		mmi.layers = 2          # its own layer: ground decals (cracks, scorch) must not paint the blades
-		add_child(mmi)
+		# The grid goes down in square chunks, each its own MultiMesh with its own bounds about the hero, so the
+		# camera draws only the chunks it can see (one MultiMesh for the lot put every blade through the vertex
+		# shader every frame, most of them behind the camera). Each chunk's clumps are in a shuffled order, so
+		# drawing fewer of them (grass_density) thins the field evenly.
+		var across := 4 if Game.lite else 3
+		var side := (2.0 * r_out + sp) / across
+		var chunks := {}
+		for o in offs:
+			var ck := Vector2i(clampi(int((o.x * sp + r_out) / side), 0, across - 1), clampi(int((o.y * sp + r_out) / side), 0, across - 1))
+			if not chunks.has(ck):
+				chunks[ck] = []
+			chunks[ck].append(o)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(String(L.mesh))
+		for ck in chunks:
+			var list: Array = chunks[ck]
+			for k in range(list.size() - 1, 0, -1):
+				var j := rng.randi() % (k + 1)
+				var tmp = list[k]
+				list[k] = list[j]
+				list[j] = tmp
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			mm.mesh = mesh
+			mm.instance_count = list.size()
+			var lo := Vector2(INF, INF)
+			var hi := Vector2(-INF, -INF)
+			for k in list.size():
+				mm.set_instance_transform(k, Transform3D.IDENTITY)
+				mm.set_instance_custom_data(k, Color(list[k].x, 0, list[k].y, 0))
+				lo = lo.min(list[k] * sp)
+				hi = hi.max(list[k] * sp)
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Grass_%s_%d_%d" % [L.mesh, ck.x, ck.y]
+			mmi.multimesh = mm
+			mmi.material_override = mat
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			mmi.layers = 2          # its own layer: ground decals (cracks, scorch) must not paint the blades
+			add_child(mmi)
+			# a clump lies within its cell and leans less than 2 m out of it
+			_grass_chunks.append({"node": mmi, "lo": lo - Vector2.ONE * (sp + GRASS_SLACK + 2.0), "hi": hi + Vector2.ONE * (2.0 * sp + GRASS_SLACK + 2.0)})
 		grass_mats.append(mat)
+	_grass_at = Vector3.INF
 	follow(START)
 
 

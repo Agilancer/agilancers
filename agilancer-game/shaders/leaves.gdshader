@@ -37,13 +37,19 @@ void fragment() {
 	vec4 t = texture(leaf_tex, UV);
 	if (t.a < 0.42) discard;
 	vec3 col = t.rgb;
+#ifdef LITE
+	float var_ = 0.35 + v_rnd * 0.3;
+#else
 	float var_ = fbm(v_wpos.xz * 0.12 + v_rnd * 10.0);
+#endif
 	col *= mix(tint_a, tint_b, clamp(var_ * 0.8 + v_rnd * 0.4, 0.0, 1.0));
 	col *= mix(0.55, 1.0, smoothstep(shade_h.x, shade_h.y, v_h));   // inner, lower foliage in its own shade
 	col = mix(col, col * vec3(0.8, 0.85, 0.75), is_pine);
 	ALBEDO = col;
+#ifndef LITE
 	NORMAL_MAP = texture(leaf_n, UV).rgb;
 	NORMAL_MAP_DEPTH = 0.6;
+#endif
 	ROUGHNESS = 0.7;
 	SPECULAR = 0.35;
 	BACKLIGHT = col * vec3(0.9, 1.0, 0.55) * 0.75;

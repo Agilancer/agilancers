@@ -4,8 +4,10 @@
 # 1.08, thigh 0.44, shin 0.49, ankle 0.154 off the floor with the foot flat, shoulders +-0.23 at 1.53, upper arm 0.25,
 # forearm 0.23, breastplate front 0.25 ahead of the spine, pauldrons 1.47-1.74, helmet top 1.95.
 #
-# The shield is a 0.61 x 1.31 m tower board held by a grip high on its back (the forearm across the board, the fist at
-# the chest), so the controls name the board itself: sc = its centre, su = its up, sf = where its painted face looks.
+# The shield is a 0.61 x 1.31 m tower board held as a tower shield is: by one horizontal handle across the middle of
+# its back, in the fist, the arm hanging nearly straight in the stance and bent in the guard. The controls name the
+# board itself: sc = its centre (the fist is 4 cm above it), su = its up, sf = where its painted face looks. A board
+# asked for beyond the arm's reach comes back to it (lancer_anims.apply).
 # The lance is gripped 0.95 m from the butt: rg = the fist, rd = toward the point, rk = the knuckles' way.
 #
 # He is in full plate: every move is weighted for ~35 kg of steel. Hips stay low, knees never lock, steps are placed
@@ -39,7 +41,7 @@ def stance(**over):
         "lf": V(-0.21, 0.17, ANKLE), "lfy": -12, "lfp": 0.0, "rf": V(0.21, -0.14, ANKLE), "rfy": -50, "rfp": 0.0,
         "ltb": 0.0, "rtb": 0.0,
         "rg": V(0.30, 0.24, 1.10), "rd": D(-0.06, 1, 0.22), "rk": D(1, 0, -0.3),
-        "sc": V(-0.15, 0.58, 0.80), "su": D(0, -0.09, 1), "sf": D(-0.27, 1, 0), "look_dir": D(0, 1, 0),
+        "sc": V(-0.15, 0.58, 0.97), "su": D(0, -0.09, 1), "sf": D(-0.27, 1, 0), "look_dir": D(0, 1, 0),
         "P_RE": V(0, 0, 0),
     }
     P.update(over)
@@ -205,7 +207,7 @@ def l_idle_loop():
         return stance(hip=V(0.777 * sh, 0.03 - 0.629 * sh, 1.065 - 0.01 * b - 0.006 * w), hr=(8, -25, -1 - 1.0 * w),
                       s1=(2 - 1.2 * b, 3 - 1.0 * gc, 0), s2=(1 - 0.8 * b, 3 - 1.0 * gc, 0),
                       lc=(0, 0, 3.0 * b2), rc=(0, 0, -3.0 * b2), look_dir=D(0.14 * gl, 1, -0.01 * b2),
-                      sc=V(-0.15, 0.58, 0.80 - 0.008 * b2), rg=V(0.30, 0.24 - 0.006 * b2, 1.10 - 0.012 * b2),
+                      sc=V(-0.15, 0.58, 0.97 - 0.008 * b2), rg=V(0.30, 0.24 - 0.006 * b2, 1.10 - 0.012 * b2),
                       rd=D(-0.06, 1, 0.22 - 0.02 * b2))
     return cyc(180, at)
 
@@ -252,7 +254,7 @@ def l_walk_loop():
         roll = 2.5 * math.cos(TAU * ph)
         lag = 0.015 * math.cos(2 * TAU * (ph - 0.08))
         P = stance(hip=V(hr_, 0.02, hu), hr=(6, hy, roll), lfy=7, rfy=-7,
-                   sc=V(-0.17 + hr_ * 0.5, 0.52, 0.82 + dzl), su=D(0, -0.07 - 0.6 * dzl, 1), sf=D(-0.33, 1, 0),
+                   sc=V(-0.17 + hr_ * 0.5, 0.52, 0.99 + dzl), su=D(0, -0.07 - 0.6 * dzl, 1), sf=D(-0.33, 1, 0),
                    rg=V(0.34 + hr_ * 0.5, 0.22, 1.10 + lag), rd=D(-0.08, 1, 0.24 + lag))
         body(P, hy, chest, roll, (2, 2, 1))
         return feet(P, la, ra)
@@ -285,7 +287,7 @@ def l_run_loop():
         pump = 0.03 * math.cos(TAU * s)
         lag = 0.02 * math.cos(2 * TAU * (ph - 0.1))
         P = stance(hip=V(hr_, 0.0, hu), hr=(12, hy, roll), lfy=5, rfy=-5,
-                   sc=V(-0.22, 0.46 - pump, 0.86 + dz * 0.6 + lag * 0.5), su=D(0, -0.12, 1), sf=D(-0.45, 1, 0),
+                   sc=V(-0.22, 0.46 - pump, 1.03 + dz * 0.6 + lag * 0.5), su=D(0, -0.12, 1), sf=D(-0.45, 1, 0),
                    rg=V(0.30, 0.20 + pump, 1.07 + dz * 0.6 + lag), rd=D(-0.05, 1, 0.36 + lag * 2))
         body(P, hy, chest, roll, (3, 3, 2))
         return feet(P, la, ra)
@@ -501,11 +503,11 @@ def l_thrust_1():
     wind = dict(hip=V(0.0, -0.03, 1.04), hr=(8, -36, -1), rg=V(0.42, 0.06, 1.10), rd=D(0.04, 1, 0.02))
     drive = dict(hip=V(0.0, 0.30, 1.0), hr=(13, -5, 0), s1=(3, 5, 0), s2=(2, 6, 0))
     drive.update(_rear_heel(28, a))
-    hit = dict(rg=V(0.25, 0.92, 1.20), rd=D(-0.04, 1, 0.05), sc=V(-0.18, 0.74, 0.85), sf=D(-0.15, 1, 0))
+    hit = dict(rg=V(0.25, 0.92, 1.20), rd=D(-0.04, 1, 0.05), sc=V(-0.18, 0.74, 1.02), sf=D(-0.15, 1, 0))
     over = dict(rg=V(0.25, 0.95, 1.20), rd=D(-0.04, 1, 0.0), s1=(5.5, 5, 0))
     settle = dict(rg=V(0.26, 0.90, 1.195), rd=D(-0.04, 1, 0.05), s1=(3, 5, 0), hip=V(0.0, 0.28, 1.005))
     back = dict(hip=V(0.0, -0.02, 1.06), hr=(8, -25, -1), rg=V(0.29, 0.36, 1.12), rd=D(-0.05, 1, 0.16),
-                s1=(2, 3, 0), s2=(1, 3, 0), sc=V(-0.15, 0.6, 0.80), sf=D(-0.25, 1, 0))
+                s1=(2, 3, 0), s2=(1, 3, 0), sc=V(-0.15, 0.6, 0.97), sf=D(-0.25, 1, 0))
     back.update(_flat("r", R0))
     return keys([(0, a, "io"), (3, wind, "io"), (7, drive, "io"), (7, hit, "snap"), (9, over, "out"), (13, settle, "io"),
                  (17, back, "io"), (26, stance(), "io")],
@@ -521,7 +523,7 @@ def l_thrust_2():
     wind = dict(hip=V(0.0, -0.03, 1.04), hr=(7, -36, -1), rg=V(0.42, 0.05, 1.22), rd=D(-0.12, 1, 0.10))
     drive = dict(hip=V(0.0, 0.21, 1.02), hr=(12, -5, 0), s1=(3, 5, 0), s2=(2, 6, 0))
     drive.update(_rear_heel(24, a))
-    hit = dict(rg=V(0.29, 0.81, 1.30), rd=D(-0.17, 1, 0.08), sc=V(-0.18, 0.68, 0.88), sf=D(-0.18, 1, 0))
+    hit = dict(rg=V(0.29, 0.81, 1.30), rd=D(-0.17, 1, 0.08), sc=V(-0.18, 0.68, 1.05), sf=D(-0.18, 1, 0))
     over = dict(rg=V(0.29, 0.84, 1.30), rd=D(-0.17, 1, 0.03), s1=(5.5, 5, 0))
     settle = dict(rg=V(0.30, 0.78, 1.285), rd=D(-0.17, 1, 0.08), s1=(3, 5, 0), hip=V(0.0, 0.19, 1.025))
     down = dict(hip=V(0.0, 0.05, 1.06), hr=(8, -22, -1))
@@ -541,13 +543,13 @@ def l_thrust_3():
     drive = dict(hip=V(0.0, 0.30, 0.99), hr=(12, -10, 0), s0=(2, 3, 0), s1=(2, 5, 0), s2=(2, 6, 0))
     drive.update(_rear_heel(26, a))
     # the point angled a little in, so the butt runs back outside the ribs under the arm
-    hit = dict(rg=V(0.38, 0.88, 1.22), rd=D(-0.08, 1, -0.02), sc=V(-0.18, 0.74, 0.82), sf=D(-0.15, 1, 0),
+    hit = dict(rg=V(0.38, 0.88, 1.22), rd=D(-0.08, 1, -0.02), sc=V(-0.18, 0.74, 0.99), sf=D(-0.15, 1, 0),
                P_RE=V(0.25, 0, 0.1))
-    lift = dict(sc=V(-0.16, 0.80, 0.78))    # the board goes out ahead of the stepping knee
+    lift = dict(sc=V(-0.16, 0.80, 0.95))    # the board goes out ahead of the stepping knee
     over = dict(rg=V(0.38, 0.91, 1.22), rd=D(-0.08, 1, -0.07), s1=(4.5, 5, 0))
     hold = dict(hip=V(0.0, 0.29, 0.995), rg=V(0.39, 0.85, 1.22), rd=D(-0.08, 1, -0.02), s1=(2, 5, 0))
     back = dict(hip=V(0.0, -0.02, 1.04), hr=(9, -22, -1), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0),
-                rg=V(0.40, 0.42, 1.12), rd=D(-0.08, 1, 0.14), sc=V(-0.14, 0.62, 0.80), sf=D(-0.22, 1, 0),
+                rg=V(0.40, 0.42, 1.12), rd=D(-0.08, 1, 0.14), sc=V(-0.14, 0.62, 0.97), sf=D(-0.22, 1, 0),
                 P_RE=V(0, 0, 0))
     back.update(_flat("r", R0))
     return keys([(0, a, "io"), (5, wind, "io"), (7, lift, "io"), (9, drive, "io"), (10, hit, "snap"), (12, over, "out"),
@@ -565,14 +567,14 @@ def l_shield_bash():
     a = stance()
     lf1 = (-0.20, 0.42)
     up = dict(rg=V(0.46, 0.24, 1.10), rd=D(0.05, 1, 0.8), rk=D(1, 0, -0.3))
-    wind = dict(hip=V(0.0, -0.02, 1.03), hr=(8, -38, -2), sc=V(-0.17, 0.42, 0.86), sf=D(-0.3, 1, 0), **up)
+    wind = dict(hip=V(0.0, -0.02, 1.03), hr=(8, -38, -2), sc=V(-0.17, 0.42, 1.03), sf=D(-0.3, 1, 0), **up)
     hit = dict(hip=V(0.0, 0.25, 0.99), hr=(16, -16, 0), s0=(1, 2, 0), s1=(1, 3, 0), s2=(0, 3, 0), lc=(0, -15, 0),
                sc=V(-0.04, 0.80, 0.92), su=D(0, -0.05, 1), sf=D(0.08, 1, 0), look_dir=D(0, 1, -0.14), **up)
     hit.update(_rear_heel(18, a))
     over = dict(sc=V(-0.04, 0.82, 0.915), s1=(3.5, 3, 0))
     hold = dict(sc=V(-0.04, 0.79, 0.91), hip=V(0.0, 0.24, 0.995), s1=(1, 3, 0), **up)
     back = dict(hip=V(0.0, -0.02, 1.045), hr=(9, -25, -1), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0), lc=(0, 0, 0),
-                look_dir=D(0, 1, 0), sc=V(-0.13, 0.62, 0.82), su=D(0, -0.09, 1), sf=D(-0.22, 1, 0))
+                look_dir=D(0, 1, 0), sc=V(-0.13, 0.62, 0.99), su=D(0, -0.09, 1), sf=D(-0.22, 1, 0))
     back.update(_flat("r", R0))
     lower = dict(rg=V(0.31, 0.22, 1.11), rd=D(-0.06, 1, 0.24), rk=D(1, 0, -0.3))
     return keys([(0, a, "io"), (4, wind, "io"), (9, hit, "snap"), (11, over, "out"), (14, hold, "io"),
@@ -616,7 +618,7 @@ def l_wallop():
     a = stance()
     crouch = dict(hip=V(0.0, -0.02, 0.90), hr=(14, -28, -2), s0=(4, 3, 0), s1=(3, 3, 0),
                   rg=V(0.54, 0.08, 1.36), rd=D(0.1, 0.5, 1), rk=D(0.2, 1, 0),
-                  sc=V(-0.24, 0.5, 0.76), sf=D(-0.45, 1, 0), look_dir=D(0, 1, 0.1))
+                  sc=V(-0.24, 0.5, 0.93), sf=D(-0.45, 1, 0), look_dir=D(0, 1, 0.1))
     push = dict(hip=V(0.0, 0.03, 1.10), hr=(6, -24, -1), s0=(1, 3, 0), s1=(0, 3, 0), s2=(0, 3, 0),
                 rg=V(0.50, 0.04, 1.62), rd=D(-0.15, 0.2, 1), **_heels(40, a))
     air = dict(hip=V(0.0, 0.0, 1.08), hr=(2, -22, 0), s0=(-1, 3, 0), s1=(-2, 3, 0), s2=(-1, 3, 0),
@@ -629,10 +631,10 @@ def l_wallop():
                look_dir=D(0, 1, 0.05))
     reach = dict(hip=V(0.0, 0.06, 1.02), hr=(10, -18, 0), s0=(2, 3, 0), s1=(2, 3, 0), s2=(1, 3, 0),
                  lf=V(-0.23, 0.27, 0.26), lfp=8, rf=V(0.23, -0.24, 0.24), rfp=10,
-                 rg=V(0.42, 0.40, 1.62), rd=D(-0.3, 1, 0.6), sc=V(-0.45, 0.42, 0.86), sf=D(-0.7, 1, 0),
+                 rg=V(0.42, 0.40, 1.62), rd=D(-0.3, 1, 0.6), sc=V(-0.45, 0.42, 1.03), sf=D(-0.7, 1, 0),
                  look_dir=D(0, 1, -0.2))
     slam = dict(rg=V(0.36, 0.64, 0.94), rd=D(-0.38, 1, -0.55), rk=D(1, 0, -0.3),
-                sc=V(-0.42, 0.46, 0.76), su=D(-0.1, -0.05, 1), sf=D(-0.65, 1, 0), look_dir=D(0, 1, -0.35))
+                sc=V(-0.42, 0.46, 0.93), su=D(-0.1, -0.05, 1), sf=D(-0.65, 1, 0), look_dir=D(0, 1, -0.35))
     lf1, rf1 = (-0.23, 0.30), (0.23, -0.28)
     contact = dict(hip=V(0.0, 0.12, 0.93), hr=(16, -14, 0), s0=(3, 3, 0), s1=(3, 3, 0), s2=(2, 3, 0),
                    **_flat("l", lf1), **_flat("r", rf1))
@@ -640,7 +642,7 @@ def l_wallop():
                 look_dir=D(0, 1, -0.5))
     hold = dict(hip=V(0.0, 0.11, 0.81), rg=V(0.36, 0.62, 0.93), rd=D(-0.38, 1, -0.55))
     rise = dict(hip=V(0.0, -0.08, 1.0), hr=(12, -22, -1), s0=(3, 3, 0), s1=(2, 3, 0), s2=(1, 3, 0),
-                rg=V(0.34, 0.36, 1.06), rd=D(-0.1, 1, 0.0), sc=V(-0.2, 0.56, 0.80), su=D(0, -0.09, 1),
+                rg=V(0.34, 0.36, 1.06), rd=D(-0.1, 1, 0.0), sc=V(-0.2, 0.56, 0.97), su=D(0, -0.09, 1),
                 sf=D(-0.35, 1, 0), look_dir=D(0, 1, 0))
     fwd = dict(hip=V(0.0, 0.10, 1.04))
     # the point comes over and down through the strike: level ahead, then in the ground (not a one-frame pop)
@@ -672,7 +674,7 @@ def l_lunge():
     plant = dict(hip=V(0.0, 0.10, 0.92), hr=(16, -24, -1), look_dir=D(0, 1, 0), rfy=-45,
                  **_flat("l", lf1), **_flat("r", rf1))
     back = dict(hip=V(0.0, -0.06, 1.0), hr=(10, -25, -1), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0),
-                sc=V(-0.15, 0.58, 0.82), su=D(0, -0.09, 1), sf=D(-0.27, 1, 0), rg=V(0.31, 0.24, 1.10),
+                sc=V(-0.15, 0.58, 0.99), su=D(0, -0.09, 1), sf=D(-0.27, 1, 0), rg=V(0.31, 0.24, 1.10),
                 rd=D(-0.06, 1, 0.2))
     fwd = dict(hip=V(0.0, 0.08, 1.05))
     return keys([(0, a, "io"), (3, crouch, "io"), (6, drive, "out"), (16, drift, "lin"), (19, bring, "io"),
@@ -689,7 +691,7 @@ def l_leap_slam():
     absorbs the landing deep in his knees; he rises over the rear foot and re-steps, one foot at a time"""
     a = stance()
     gather = dict(hip=V(0.0, -0.02, 0.86), hr=(18, -26, -1), s0=(4, 3, 0), s1=(4, 3, 0),
-                  rg=V(0.47, -0.08, 1.0), rd=D(0.08, 1, 0.3), sc=V(-0.2, 0.5, 0.72), sf=D(-0.3, 1, 0))
+                  rg=V(0.47, -0.08, 1.0), rd=D(0.08, 1, 0.3), sc=V(-0.2, 0.5, 0.89), sf=D(-0.3, 1, 0))
     push = dict(hip=V(0.0, 0.05, 1.08), hr=(8, -22, 0), s0=(2, 3, 0), s1=(1, 3, 0),
                 rg=V(0.52, 0.04, 1.30), rd=D(0.1, 0.5, 1), rk=D(0.2, 1, 0), **_heels(40, a))
     spring = dict(hip=V(0.0, 0.06, 1.1), lf=V(-0.21, 0.22, 0.24), lfp=35, ltb=30, rf=V(0.21, -0.12, 0.22), rfp=40,
@@ -703,19 +705,19 @@ def l_leap_slam():
                 look_dir=D(0, 1, -0.25))
     reach = dict(hip=V(0.0, 0.06, 1.05), hr=(10, -18, 0), s0=(2, 3, 0), s1=(2, 3, 0), s2=(1, 3, 0),
                  lf=V(-0.23, 0.30, 0.30), lfp=-4, rf=V(0.23, -0.24, 0.28), rfp=8,
-                 rg=V(0.44, 0.34, 1.62), rd=D(-0.3, 1, 0.8), sc=V(-0.4, 0.44, 0.88), sf=D(-0.5, 1, 0),
+                 rg=V(0.44, 0.34, 1.62), rd=D(-0.3, 1, 0.8), sc=V(-0.4, 0.44, 1.05), sf=D(-0.5, 1, 0),
                  look_dir=D(0, 1, -0.2))
     lf1, rf1 = (-0.24, 0.32), (0.24, -0.28)
     slam = dict(hip=V(0.0, 0.12, 0.96), hr=(16, -14, 0), s0=(3, 3, 0), s1=(3, 3, 0), s2=(2, 3, 0),
                 rg=V(0.39, 0.68, 0.92), rd=D(-0.46, 1, -0.6), rk=D(1, 0, -0.3),
-                sc=V(-0.46, 0.44, 0.78), su=D(-0.12, -0.05, 1), sf=D(-0.7, 1, 0), look_dir=D(0, 1, -0.4),
+                sc=V(-0.46, 0.44, 0.95), su=D(-0.12, -0.05, 1), sf=D(-0.7, 1, 0), look_dir=D(0, 1, -0.4),
                 **_flat("l", lf1), **_flat("r", rf1))
     sink = dict(hip=V(0.0, 0.13, 0.78), hr=(24, -14, 0), s0=(5, 3, 0), s1=(6, 3, 0), s2=(4, 3, 0),
                 rg=V(0.40, 0.66, 0.91), rd=D(-0.48, 1, -0.58), look_dir=D(0, 1, -0.55))
     hold = dict(hip=V(0.0, 0.12, 0.79), rg=V(0.40, 0.64, 0.9), rd=D(-0.48, 1, -0.58))
     strike = dict(rg=V(0.41, 0.60, 1.12), rd=D(-0.42, 1, -0.22))
     rise = dict(hip=V(0.0, -0.08, 1.0), hr=(12, -22, -1), s0=(3, 3, 0), s1=(2, 3, 0), s2=(1, 3, 0),
-                rg=V(0.34, 0.36, 1.06), rd=D(-0.1, 1, 0.05), sc=V(-0.2, 0.56, 0.80), su=D(0, -0.09, 1),
+                rg=V(0.34, 0.36, 1.06), rd=D(-0.1, 1, 0.05), sc=V(-0.2, 0.56, 0.97), su=D(0, -0.09, 1),
                 sf=D(-0.35, 1, 0), look_dir=D(0, 1, 0))
     fwd = dict(hip=V(0.0, 0.10, 1.04))
     return keys([(0, a, "io"), (6, gather, "io"), (9, push, "out"), (11, spring, "out"), (18, tuck, "out"),
@@ -733,21 +735,21 @@ def l_spring():
     feet, the landing taken in the knees, then the front foot and the rear re-stepped to the stance"""
     a = stance()
     gather = dict(hip=V(0.0, -0.04, 0.92), hr=(12, -30, -2), s0=(3, 3, 0), s1=(3, 3, 0),
-                  rg=V(0.50, 0.0, 1.06), rd=D(0.0, 1, -0.05), sc=V(-0.15, 0.54, 0.76))
+                  rg=V(0.50, 0.0, 1.06), rd=D(0.0, 1, -0.05), sc=V(-0.15, 0.54, 0.93))
     push = dict(hip=V(0.0, 0.08, 1.08), hr=(14, -20, 0), lf=V(-0.21, 0.30, 0.30), lfp=-12, ltb=0.0,
-                rg=V(0.48, 0.18, 1.12), rd=D(-0.04, 1, 0.18), sc=V(-0.25, 0.62, 0.83))
+                rg=V(0.48, 0.18, 1.12), rd=D(-0.04, 1, 0.18), sc=V(-0.25, 0.62, 1.00))
     push.update(_rear_heel(40, a))
     air = dict(hip=V(0.0, 0.12, 1.1), lf=V(-0.21, 0.42, 0.40), lfp=-10, rf=V(0.21, -0.26, 0.38), rfp=30, rtb=10,
-               rg=V(0.32, 0.40, 1.20), rd=D(-0.14, 1, 0.3), sc=V(-0.25, 0.66, 0.87), sf=D(-0.30, 1, 0.05))
+               rg=V(0.32, 0.40, 1.20), rd=D(-0.14, 1, 0.3), sc=V(-0.25, 0.66, 1.04), sf=D(-0.30, 1, 0.05))
     hit = dict(hip=V(0.0, 0.16, 1.08), hr=(10, -12, 0), s1=(2, 5, 0), s2=(1, 5, 0),
                lf=V(-0.21, 0.40, 0.26), lfp=-8, rf=V(0.21, -0.24, 0.28), rfp=24,
-               rg=V(0.40, 0.70, 1.40), rd=D(-0.3, 1, 0.42), sc=V(-0.14, 0.66, 0.84), sf=D(-0.15, 1, 0.05),
+               rg=V(0.40, 0.70, 1.40), rd=D(-0.3, 1, 0.42), sc=V(-0.14, 0.66, 1.01), sf=D(-0.15, 1, 0.05),
                look_dir=D(0, 1, 0.2), P_RE=V(0.25, 0, 0.1))
     over = dict(rg=V(0.40, 0.72, 1.40), rd=D(-0.3, 1, 0.37))
     lf1, rf1 = (-0.21, 0.36), (0.21, -0.20)
     contact = dict(hip=V(0.0, 0.12, 0.98), hr=(14, -18, -1), **_flat("l", lf1), **_flat("r", rf1))
     absorb = dict(hip=V(0.0, 0.12, 0.87), look_dir=D(0, 1, 0))
-    settle = dict(rg=V(0.44, 0.40, 1.12), rd=D(-0.2, 1, 0.2), sc=V(-0.18, 0.6, 0.82), sf=D(-0.27, 1, 0),
+    settle = dict(rg=V(0.44, 0.40, 1.12), rd=D(-0.2, 1, 0.2), sc=V(-0.18, 0.6, 0.99), sf=D(-0.27, 1, 0),
                   P_RE=V(0, 0, 0))
     back = dict(hip=V(0.0, -0.04, 1.02), hr=(10, -24, -1))
     fwd = dict(hip=V(0.0, 0.06, 1.05))
@@ -770,7 +772,7 @@ def l_backstep():
     rear foot finds the ground first, then the front, the landing taken low behind the board; he rises and re-steps"""
     a = stance()
     push = dict(hip=V(0.0, -0.05, 1.09), hr=(2, -25, -1), s0=(0, 4, 0), s1=(-1, 3, 0),
-                sc=V(-0.12, 0.57, 0.86), rg=V(0.32, 0.21, 1.12), **_heels(34, a))
+                sc=V(-0.12, 0.57, 1.03), rg=V(0.32, 0.21, 1.12), **_heels(34, a))
     air = dict(hip=V(0.0, -0.04, 1.06), hr=(-3, -24, 0), s0=(-2, 4, 0), s1=(-2, 3, 0), s2=(-1, 3, 0),
                lf=V(-0.21, 0.27, 0.34), lfp=-16, ltb=0.0, rf=V(0.22, -0.20, 0.32), rfp=10, rtb=0.0,
                sc=V(-0.10, 0.61, 0.92), su=D(0, -0.12, 1), sf=D(-0.1, 1, 0),
@@ -780,10 +782,10 @@ def l_backstep():
     lf1, rf1 = (-0.22, 0.22), (0.24, -0.30)
     contact = dict(hip=V(0.0, -0.04, 0.99), hr=(10, -26, -1), s0=(3, 3, 0), s1=(3, 3, 0), s2=(2, 3, 0),
                    **_flat("l", lf1), **_flat("r", rf1))
-    sink = dict(hip=V(0.0, -0.05, 0.90), hr=(14, -27, -1), sc=V(-0.08, 0.60, 0.86), su=D(0, -0.12, 1),
+    sink = dict(hip=V(0.0, -0.05, 0.90), hr=(14, -27, -1), sc=V(-0.08, 0.60, 1.03), su=D(0, -0.12, 1),
                 sf=D(-0.02, 1, 0), rg=V(0.40, 0.24, 1.08), rd=D(-0.14, 1, 0.06), look_dir=D(0, 1, 0))
     rise = dict(hip=V(0.0, -0.02, 1.03), hr=(9, -25, -1), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0),
-                sc=V(-0.14, 0.58, 0.81), su=D(0, -0.09, 1), sf=D(-0.25, 1, 0), rg=V(0.31, 0.24, 1.10),
+                sc=V(-0.14, 0.58, 0.98), su=D(0, -0.09, 1), sf=D(-0.25, 1, 0), rg=V(0.31, 0.24, 1.10),
                 rd=D(-0.06, 1, 0.2))
     return keys([(0, a, "io"), (2, push, "out"), (8, air, "out"), (15, reach, "lin"), (19, contact, "in"),
                  (22, sink, "out"), (28, rise, "io"), (38, stance(), "io")],
@@ -798,16 +800,16 @@ def l_shout():
     board swept wide as he roars; it holds a moment and he gathers himself back into the stance"""
     a = stance()
     fill = dict(hip=V(0.0, 0.0, 1.02), hr=(11, -24, 0), s0=(4, 3, 0), s1=(5, 2, 0), s2=(4, 2, 0),
-                rg=V(0.34, 0.17, 1.04), rd=D(-0.02, 1, 0.1), sc=V(-0.15, 0.52, 0.78), look_dir=D(0, 1, -0.28))
+                rg=V(0.34, 0.17, 1.04), rd=D(-0.02, 1, 0.1), sc=V(-0.15, 0.52, 0.95), look_dir=D(0, 1, -0.28))
     roar = dict(hip=V(0.0, 0.05, 1.09), hr=(2, -12, 0), s0=(-3, 2, 0), s1=(-5, 2, 0), s2=(-5, 1, 0),
                 rg=V(0.52, 0.10, 1.50), rd=D(0.3, 0.3, 1), rk=D(0.2, 1, 0),
-                sc=V(-0.46, 0.34, 0.88), su=D(-0.12, -0.05, 1), sf=D(-0.75, 1, 0), look_dir=D(0, 1, 0.34))
+                sc=V(-0.46, 0.34, 1.05), su=D(-0.12, -0.05, 1), sf=D(-0.75, 1, 0), look_dir=D(0, 1, 0.34))
     roar.update(_heels(10, a))
     over = dict(s1=(-7, 2, 0), rg=V(0.53, 0.10, 1.55), look_dir=D(0, 1, 0.4))
     hold = dict(hip=V(0.0, 0.05, 1.085), s1=(-5, 2, 0), rg=V(0.52, 0.10, 1.51), look_dir=D(0, 1, 0.3))
     down = dict(hip=V(0.0, 0.02, 1.05), hr=(7, -22, -1), s0=(1, 4, 0), s1=(1, 3, 0), s2=(0, 3, 0),
                 rg=V(0.38, 0.20, 1.24), rd=D(0.02, 1, 0.55), rk=D(1, 0, -0.3),
-                sc=V(-0.24, 0.50, 0.82), su=D(0, -0.09, 1), sf=D(-0.4, 1, 0), look_dir=D(0, 1, 0.05),
+                sc=V(-0.24, 0.50, 0.99), su=D(0, -0.09, 1), sf=D(-0.4, 1, 0), look_dir=D(0, 1, 0.05),
                 **_flat("l", L0), **_flat("r", R0))
     return keys([(0, a, "io"), (6, fill, "io"), (11, roar, "snap"), (13, over, "out"), (20, hold, "io"),
                  (26, down, "io"), (34, stance(), "io")]), False
@@ -820,7 +822,7 @@ def l_throw():
     length and up as the hips come square; it hangs there a moment, and comes back"""
     a = stance()
     wind = dict(hip=V(0.0, -0.03, 1.04), hr=(8, -40, -2), s1=(2, 0, 0), s2=(1, -2, 0),
-                sc=V(-0.20, 0.42, 0.90), sf=D(-0.4, 1, 0), rg=V(0.33, 0.19, 1.10), rd=D(-0.02, 1, 0.26))
+                sc=V(-0.20, 0.42, 1.07), sf=D(-0.4, 1, 0), rg=V(0.33, 0.19, 1.10), rd=D(-0.02, 1, 0.26))
     out = dict(hip=V(0.0, 0.14, 1.03), hr=(11, -8, 0), s0=(2, 5, 0), s1=(2, 6, 0), s2=(1, 6, 0), lc=(0, -12, 0),
                sc=V(-0.10, 0.84, 1.02), su=D(0, 0.10, 1), sf=D(0.0, 1, -0.10),
                rg=V(0.36, 0.14, 1.08), rd=D(0.02, 1, 0.3))
@@ -828,7 +830,7 @@ def l_throw():
     over = dict(sc=V(-0.10, 0.87, 1.03), s1=(3.5, 6, 0))
     hold = dict(sc=V(-0.10, 0.82, 1.01), hip=V(0.0, 0.13, 1.035), s1=(2, 6, 0))
     back = dict(hip=V(0.0, 0.0, 1.06), hr=(8, -25, -1), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0), lc=(0, 0, 0),
-                sc=V(-0.15, 0.60, 0.82), su=D(0, -0.09, 1), sf=D(-0.27, 1, 0), rg=V(0.30, 0.24, 1.10),
+                sc=V(-0.15, 0.60, 0.99), su=D(0, -0.09, 1), sf=D(-0.27, 1, 0), rg=V(0.30, 0.24, 1.10),
                 rd=D(-0.06, 1, 0.22))
     back.update(_flat("r", R0))
     return keys([(0, a, "io"), (4, wind, "io"), (9, out, "snap"), (11, over, "out"), (15, hold, "io"),
@@ -842,7 +844,7 @@ def l_chains():
     his chest, hauling them all in; settles"""
     a = stance()
     gather = dict(hip=V(0.0, 0.0, 0.94), hr=(14, -26, -1), s0=(4, 2, 0), s1=(4, 2, 0),
-                  sc=V(-0.10, 0.56, 0.84), su=D(0, -0.1, 1), sf=D(-0.05, 1, 0),
+                  sc=V(-0.10, 0.56, 1.01), su=D(0, -0.1, 1), sf=D(-0.05, 1, 0),
                   rg=V(0.38, 0.20, 1.04), rd=D(-0.1, 1, 0.1), look_dir=D(0, 1, -0.15))
     burst = dict(hip=V(0.0, 0.06, 1.08), hr=(4, -14, 0), s0=(-1, 3, 0), s1=(-3, 3, 0), s2=(-3, 2, 0),
                  sc=V(-0.16, 0.66, 1.34), su=D(0, 0.22, 1), sf=D(-0.05, 1, -0.22),
@@ -850,7 +852,7 @@ def l_chains():
     burst.update(_heels(12, a))
     over = dict(sc=V(-0.16, 0.68, 1.37))
     haul = dict(hip=V(0.0, -0.08, 0.92), hr=(12, -30, -2), s0=(3, 2, 0), s1=(3, 1, 0), s2=(2, 1, 0),
-                sc=V(-0.14, 0.46, 0.84), su=D(0, -0.16, 1), sf=D(-0.2, 1, 0),
+                sc=V(-0.14, 0.46, 1.01), su=D(0, -0.16, 1), sf=D(-0.2, 1, 0),
                 rg=V(0.36, 0.17, 1.02), rd=D(-0.08, 1, 0.16), look_dir=D(0, 1, -0.1),
                 **_flat("l", L0), **_flat("r", R0))
     settle = dict(hip=V(0.0, -0.06, 0.95))
@@ -870,7 +872,7 @@ def l_place():
     press = dict(hip=V(0.0, 0.02, 0.78))
     hold = dict(hip=V(0.0, 0.02, 0.79), look_dir=D(0, 1, -0.2))
     up = dict(hip=V(0.0, 0.02, 1.0), hr=(11, -25, -1), s0=(3, 4, 0), s1=(3, 3, 0), s2=(2, 3, 0),
-              sc=V(-0.14, 0.59, 0.78), su=D(0, -0.09, 1), sf=D(-0.22, 1, 0), rg=V(0.33, 0.24, 1.06),
+              sc=V(-0.14, 0.59, 0.95), su=D(0, -0.09, 1), sf=D(-0.22, 1, 0), rg=V(0.33, 0.24, 1.06),
               rd=D(-0.07, 1, 0.12), look_dir=D(0, 1, 0), **_flat("r", R0))
     return keys([(0, a, "io"), (10, duck, "io"), (13, press, "out"), (18, hold, "io"), (24, up, "io"),
                  (32, stance(), "io")]), False
@@ -883,16 +885,16 @@ def l_cast():
     comes down the way it went"""
     a = stance()
     gather = dict(hip=V(0.0, 0.0, 1.0), hr=(12, -28, -1), s0=(4, 3, 0), s1=(4, 3, 0),
-                  rg=V(0.42, 0.10, 0.98), rd=D(0.0, 1, 0.5), sc=V(-0.14, 0.54, 0.78), look_dir=D(0, 1, -0.1))
+                  rg=V(0.42, 0.10, 0.98), rd=D(0.0, 1, 0.5), sc=V(-0.14, 0.54, 0.95), look_dir=D(0, 1, -0.1))
     up = dict(hip=V(0.0, 0.05, 1.10), hr=(0, -14, 0), s0=(-2, 3, 0), s1=(-4, 3, 0), s2=(-3, 2, 0),
               rg=V(0.48, 0.10, 1.90), rd=D(0.02, 0.12, 1), rk=D(0.2, 1, 0),
-              sc=V(-0.22, 0.50, 0.84), su=D(0, -0.1, 1), sf=D(-0.35, 1, 0), look_dir=D(0.05, 1, 0.55))
+              sc=V(-0.22, 0.50, 1.01), su=D(0, -0.1, 1), sf=D(-0.35, 1, 0), look_dir=D(0.05, 1, 0.55))
     up.update(_heels(14, a))
     over = dict(rg=V(0.48, 0.10, 1.95), s1=(-6, 3, 0))
     hold = dict(rg=V(0.48, 0.10, 1.90), s1=(-4, 3, 0), hip=V(0.0, 0.05, 1.095))
     down = dict(hip=V(0.0, 0.03, 1.05), hr=(6, -22, -1), s0=(1, 4, 0), s1=(0, 3, 0), s2=(0, 3, 0),
                 rg=V(0.38, 0.20, 1.40), rd=D(-0.03, 1, 0.7), rk=D(1, 0, -0.3),
-                sc=V(-0.17, 0.56, 0.81), sf=D(-0.3, 1, 0), look_dir=D(0, 1, 0.15),
+                sc=V(-0.17, 0.56, 0.98), sf=D(-0.3, 1, 0), look_dir=D(0, 1, 0.15),
                 **_flat("l", L0), **_flat("r", R0))
     return keys([(0, a, "io"), (5, gather, "io"), (12, up, "snap"), (14, over, "out"), (21, hold, "io"),
                  (28, down, "io"), (36, stance(), "io")]), False
@@ -906,16 +908,16 @@ def l_plant():
     a = stance()
     lift = dict(hip=V(0.0, 0.02, 1.10), hr=(4, -18, 0), s0=(0, 3, 0), s1=(-1, 3, 0), s2=(-1, 3, 0),
                 rg=V(0.46, 0.30, 1.44), rd=D(0.0, 0.06, 1), rk=D(0.2, 1, 0),
-                sc=V(-0.18, 0.52, 0.86), look_dir=D(0.1, 1, 0.25))
+                sc=V(-0.18, 0.52, 1.03), look_dir=D(0.1, 1, 0.25))
     lift.update(_heels(10, a))
     slam = dict(hip=V(0.0, 0.06, 0.94), hr=(14, -18, 0), s0=(4, 3, 0), s1=(4, 3, 0), s2=(3, 3, 0),
-                rg=V(0.50, 0.38, 0.99), rd=D(0.0, 0.03, 1), sc=V(-0.14, 0.56, 0.74), su=D(0, -0.06, 1),
+                rg=V(0.50, 0.38, 0.99), rd=D(0.0, 0.03, 1), sc=V(-0.14, 0.56, 0.91), su=D(0, -0.06, 1),
                 look_dir=D(0.1, 1, -0.4), **_flat("l", L0), **_flat("r", R0))
     press = dict(hip=V(0.0, 0.06, 0.92), rg=V(0.50, 0.38, 0.975))
     hold = dict(hip=V(0.0, 0.06, 0.93), look_dir=D(0, 1, 0.05))
     rise = dict(hip=V(0.0, 0.03, 1.04), hr=(8, -22, -1), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0),
                 rg=V(0.40, 0.28, 1.16), rd=D(-0.03, 0.7, 1), rk=D(1, 0.5, -0.2),
-                sc=V(-0.15, 0.57, 0.79), su=D(0, -0.09, 1), look_dir=D(0, 1, 0))
+                sc=V(-0.15, 0.57, 0.96), su=D(0, -0.09, 1), look_dir=D(0, 1, 0))
     return keys([(0, a, "io"), (8, lift, "io"), (14, slam, "in"), (16, press, "out"), (25, hold, "io"),
                  (32, rise, "io"), (41, stance(), "io")]), False
 
@@ -933,12 +935,12 @@ def l_stomp():
               rg=V(0.40, 0.14, 1.24), rd=D(-0.04, 1, 0.4), sc=V(-0.2, 0.5, 0.92), look_dir=D(0, 1, -0.2))
     hang = dict(hip=V(-0.06, 0.05, 1.095), rf=V(0.20, 0.13, 0.67))
     stamp = dict(hip=V(0.02, 0.08, 0.96), hr=(14, -18, -1), s0=(4, 3, 0), s1=(4, 3, 0), s2=(3, 3, 0),
-                 rg=V(0.40, 0.22, 1.0), rd=D(-0.06, 1, 0.12), sc=V(-0.14, 0.58, 0.76), look_dir=D(0, 1, -0.3),
+                 rg=V(0.40, 0.22, 1.0), rd=D(-0.06, 1, 0.12), sc=V(-0.14, 0.58, 0.93), look_dir=D(0, 1, -0.3),
                  **_flat("r", r1, -25))
     sink = dict(hip=V(0.02, 0.08, 0.90))
     hold = dict(hip=V(0.02, 0.08, 0.92), look_dir=D(0, 1, 0))
     back = dict(hip=V(-0.03, 0.02, 1.03), hr=(9, -24, 0), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0),
-                rg=V(0.31, 0.24, 1.09), rd=D(-0.06, 1, 0.2), sc=V(-0.15, 0.58, 0.80))
+                rg=V(0.31, 0.24, 1.09), rd=D(-0.06, 1, 0.2), sc=V(-0.15, 0.58, 0.97))
     return keys([(0, a, "io"), (4, shift, "io"), (9, up, "io"), (11, hang, "io"), (15, stamp, "in"), (17, sink, "out"),
                  (22, hold, "io"), (27, back, "io"), (37, stance(), "io")],
                 [(1, {"rf": V(R0[0], R0[1], ANKLE), "rfp": 0.0, "rtb": 0.0, "rfy": -50}, "io"),
@@ -957,13 +959,13 @@ def l_earth():
                 sc=V(-0.16, 0.60, 1.44), su=D(0, -0.12, 1), sf=D(-0.1, 1, 0.12),
                 rg=V(0.44, 0.10, 1.14), rd=D(0.1, 1, 0.4), look_dir=D(0, 1, 0.05))
     slam = dict(hip=V(0.0, 0.18, 0.88), hr=(20, -14, 0), s0=(5, 3, 0), s1=(6, 3, 0), s2=(4, 2, 0), lc=(0, -10, 0),
-                sc=V(-0.08, 0.82, 0.675), su=D(0, 0.04, 1), sf=D(0.0, 1, -0.04),
+                sc=V(-0.08, 0.68, 0.675), su=D(0, 0.04, 1), sf=D(0.0, 1, -0.04),
                 rg=V(0.46, 0.22, 1.0), rd=D(0.06, 1, 0.25), look_dir=D(0, 1, -0.35))
     slam.update(_rear_heel(22, a))
-    press = dict(hip=V(0.0, 0.18, 0.85), sc=V(-0.08, 0.82, 0.668))
+    press = dict(hip=V(0.0, 0.18, 0.85), sc=V(-0.08, 0.68, 0.668))
     hold = dict(hip=V(0.0, 0.17, 0.86), look_dir=D(0, 1, -0.1))
     back = dict(hip=V(0.0, -0.02, 1.03), hr=(9, -24, -1), s0=(2, 4, 0), s1=(2, 3, 0), s2=(1, 3, 0), lc=(0, 0, 0),
-                sc=V(-0.14, 0.62, 0.82), su=D(0, -0.09, 1), sf=D(-0.22, 1, 0),
+                sc=V(-0.14, 0.62, 0.99), su=D(0, -0.09, 1), sf=D(-0.22, 1, 0),
                 rg=V(0.32, 0.24, 1.09), rd=D(-0.05, 1, 0.22), look_dir=D(0, 1, 0))
     back.update(_flat("r", R0))
     return keys([(0, a, "io"), (9, lift, "io"), (16, slam, "in"), (18, press, "out"), (24, hold, "io"),
@@ -979,7 +981,7 @@ def l_nova():
     it holds as the light goes out from him, and he comes back to the stance"""
     a = stance()
     gather = dict(hip=V(0.0, 0.0, 0.90), hr=(18, -24, -1), s0=(6, 2, 0), s1=(6, 2, 0), s2=(5, 1, 0),
-                  sc=V(-0.06, 0.52, 0.80), su=D(0, -0.05, 1), sf=D(0.05, 1, 0),
+                  sc=V(-0.06, 0.52, 0.97), su=D(0, -0.05, 1), sf=D(0.05, 1, 0),
                   rg=V(0.36, 0.20, 0.98), rd=D(-0.2, 1, 0.3), look_dir=D(0, 1, -0.45))
     burst = dict(hip=V(0.0, 0.03, 1.10), hr=(-2, -10, 0), s0=(-3, 2, 0), s1=(-6, 2, 0), s2=(-5, 1, 0),
                  sc=V(-0.52, 0.26, 0.92), su=D(-0.15, -0.05, 1), sf=D(-1, 0.45, 0),
@@ -989,7 +991,7 @@ def l_nova():
     hold = dict(s1=(-6, 2, 0), rg=V(0.56, 0.06, 1.41), hip=V(0.0, 0.03, 1.095))
     down = dict(hip=V(0.0, 0.02, 1.05), hr=(7, -22, -1), s0=(1, 4, 0), s1=(1, 3, 0), s2=(0, 3, 0),
                 rg=V(0.40, 0.18, 1.2), rd=D(0.1, 1, 0.5), rk=D(1, 0, -0.3),
-                sc=V(-0.26, 0.48, 0.83), su=D(0, -0.09, 1), sf=D(-0.45, 1, 0), look_dir=D(0, 1, 0.05),
+                sc=V(-0.26, 0.48, 1.00), su=D(0, -0.09, 1), sf=D(-0.45, 1, 0), look_dir=D(0, 1, 0.05),
                 **_flat("l", L0), **_flat("r", R0))
     return keys([(0, a, "io"), (8, gather, "io"), (15, burst, "snap"), (17, over, "out"), (24, hold, "io"),
                  (30, down, "io"), (38, stance(), "io")]), False
@@ -1042,7 +1044,7 @@ def l_spin():
     lf1, rf1 = (-0.20, 0.14), (0.24, -0.20)
     land = dict(hip=V(0.0, 0.0, 0.98), hr=(10, -28, -1), s0=(3, 3, 0), s1=(3, 3, 0), s2=(2, 3, 0),
                 rg=V(0.40, 0.22, 1.12), rd=D(0.1, 1, 0.12), rk=D(1, 0, -0.3),
-                sc=V(-0.14, 0.54, 0.80), look_dir=D(0, 1, 0), look_w=1.0,
+                sc=V(-0.14, 0.54, 0.97), look_dir=D(0, 1, 0), look_w=1.0,
                 lfy=-12, rfy=-50, **_flat("l", lf1), **_flat("r", rf1))
     end = stance(look_w=1.0)
     # two whole turns on: the keys after them carry the 720 deg, so nothing unwinds
@@ -1062,11 +1064,11 @@ def l_hit():
     a = stance()
     r1 = (0.23, -0.27)
     hit = dict(hip=V(0.0, -0.07, 1.02), hr=(0, -32, -3), s0=(-3, 2, 0), s1=(-5, 0, 0), s2=(-5, -2, 0),
-               sc=V(-0.20, 0.50, 0.78), su=D(-0.05, -0.2, 1), rg=V(0.40, 0.14, 1.12), rd=D(0.08, 1, 0.4),
+               sc=V(-0.20, 0.50, 0.95), su=D(-0.05, -0.2, 1), rg=V(0.40, 0.14, 1.12), rd=D(0.08, 1, 0.4),
                look_dir=D(0.1, 1, 0.25))
     peak = dict(hip=V(0.0, -0.09, 1.0), rd=D(0.1, 1, 0.46))
     rec = dict(hip=V(0.0, -0.03, 1.04), hr=(9, -26, -1), s0=(3, 4, 0), s1=(3, 3, 0), s2=(2, 3, 0),
-               sc=V(-0.15, 0.56, 0.80), su=D(0, -0.09, 1), rg=V(0.31, 0.22, 1.10), rd=D(-0.04, 1, 0.24),
+               sc=V(-0.15, 0.56, 0.97), su=D(0, -0.09, 1), rg=V(0.31, 0.22, 1.10), rd=D(-0.04, 1, 0.24),
                look_dir=D(0, 1, 0))
     return keys([(0, a, "io"), (2, hit, "snap"), (4, peak, "out"), (11, rec, "io"), (19, stance(), "io")],
                 step(1, "r", R0, r1, -50, dur=3, lift=0.025),
@@ -1080,10 +1082,10 @@ def l_death():
     a = stance()
     r1 = (0.23, -0.40)
     hit = dict(hip=V(0.0, -0.08, 1.02), hr=(0, -30, -3), s0=(-3, 2, 0), s1=(-5, 0, 0), s2=(-4, -2, 0),
-               sc=V(-0.20, 0.50, 0.78), su=D(-0.05, -0.2, 1), rg=V(0.40, 0.14, 1.12), rd=D(0.08, 1, 0.4),
+               sc=V(-0.20, 0.50, 0.95), su=D(-0.05, -0.2, 1), rg=V(0.40, 0.14, 1.12), rd=D(0.08, 1, 0.4),
                look_dir=D(0.1, 1, 0.3))
     reel = dict(hip=V(0.0, -0.14, 1.0), hr=(4, -26, -2), s0=(0, 3, 0), s1=(-1, 2, 0), s2=(-1, 1, 0),
-                sc=V(-0.16, 0.48, 0.76), rg=V(0.38, 0.16, 1.04), rd=D(0.04, 1, 0.2), look_dir=D(0, 1, 0.05))
+                sc=V(-0.16, 0.48, 0.93), rg=V(0.38, 0.16, 1.04), rd=D(0.04, 1, 0.2), look_dir=D(0, 1, 0.05))
     buckle = dict(hip=V(0.0, -0.10, 0.82), hr=(14, -24, -1), s0=(5, 3, 0), s1=(5, 2, 0), s2=(4, 2, 0),
                   sc=V(-0.13, 0.52, 0.70), su=D(0, -0.06, 1), sf=D(-0.15, 1, 0),
                   rg=V(0.40, 0.20, 0.92), rd=D(0.06, 1, -0.02), look_dir=D(0, 1, -0.3))
@@ -1092,7 +1094,7 @@ def l_death():
                  rg=V(0.42, 0.22, 0.66), rd=D(0.08, 1, -0.24), look_dir=D(0, 1, -0.6))
     kneel.update(_rear_heel(62, dict(rf=V(r1[0], r1[1], ANKLE), rfy=-40), "r"))
     sag = dict(hip=V(0.02, -0.02, 0.56), hr=(28, -18, 2), s0=(11, 3, 0), s1=(13, 2, 0), s2=(12, 2, 0),
-               sc=V(-0.12, 0.50, 0.668), rg=V(0.42, 0.24, 0.52), rd=D(0.1, 1, -0.22), look_dir=D(0, 1, -1.2))
+               sc=V(-0.12, 0.55, 0.668), rg=V(0.42, 0.24, 0.52), rd=D(0.1, 1, -0.22), look_dir=D(0, 1, -1.2))
     sag.update(_rear_heel(68, dict(rf=V(r1[0], r1[1], ANKLE), rfy=-40), "r"))
     still = dict(hip=V(0.02, -0.02, 0.55), s1=(14, 2, 0), rg=V(0.42, 0.24, 0.50))
     return keys([(0, a, "io"), (3, hit, "snap"), (10, reel, "io"), (19, buckle, "in"), (27, kneel, "out"),

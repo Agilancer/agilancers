@@ -57,6 +57,9 @@ varying vec3 v_ground;
 varying vec3 v_tint;
 varying vec3 v_wpos;
 varying float v_time;
+#ifdef LITE
+varying float v_cloud;
+#endif
 
 const vec2 WIND = vec2(0.857, 0.514);
 
@@ -160,6 +163,9 @@ void vertex() {
 	v_tint = flower_tint(xz, h01(cell, salt + 10u));
 	v_wpos = VERTEX;
 	v_time = T;
+#ifdef LITE
+	v_cloud = cloud_shade(xz, T);
+#endif
 }
 
 void fragment() {
@@ -190,7 +196,11 @@ void fragment() {
 	// the browser's renderer shows the same colours a touch louder (no ambient occlusion): settle them
 	col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.78) * 0.84;
 #endif
+#ifdef LITE
+	ALBEDO = col * v_cloud;
+#else
 	ALBEDO = col * cloud_shade(v_wpos.xz, v_time);
+#endif
 	ROUGHNESS = 0.55;
 	SPECULAR = 0.32;
 	BACKLIGHT = col * 0.35 * t;
