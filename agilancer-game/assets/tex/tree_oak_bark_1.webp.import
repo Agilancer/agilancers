@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cuiol0ti0fh23"
 path.s3tc="res://.godot/imported/tree_oak_bark_1.webp-12edd62153dde01a1332cd64c3d7d34b.s3tc.ctex"
+path.etc2="res://.godot/imported/tree_oak_bark_1.webp-12edd62153dde01a1332cd64c3d7d34b.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/tree_oak_bark_1.webp"
-dest_files=["res://.godot/imported/tree_oak_bark_1.webp-12edd62153dde01a1332cd64c3d7d34b.s3tc.ctex"]
+dest_files=["res://.godot/imported/tree_oak_bark_1.webp-12edd62153dde01a1332cd64c3d7d34b.s3tc.ctex", "res://.godot/imported/tree_oak_bark_1.webp-12edd62153dde01a1332cd64c3d7d34b.etc2.ctex"]
 
 [params]
 

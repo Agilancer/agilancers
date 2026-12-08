@@ -121,7 +121,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var inp := Vector2.ZERO
 	if controls and not Hud.inst.book_open:
-		inp = Input.get_vector("move_l", "move_r", "move_f", "move_b")
+		# no dead zone here: keys are all or nothing, and the touch stick has taken its own out already
+		inp = Input.get_vector("move_l", "move_r", "move_f", "move_b", 0.0)
 	var cb := cam.basis_flat()
 	var wish := (cb.x * inp.x + cb.z * inp.y)
 	wish.y = 0.0
@@ -149,7 +150,7 @@ func _physics_process(delta: float) -> void:
 		yaw = lerp_angle(yaw, cam.yaw + PI, minf(1.0, delta * 14.0))
 		hv = hv.move_toward(wish * GUARD_SPEED, 12.0 * delta)
 	else:
-		var target_v := wish * RUN_SPEED * minf(1.0, inp.length())
+		var target_v := wish.normalized() * RUN_SPEED * minf(1.0, inp.length()) if wish.length() > 0.001 else Vector3.ZERO
 		var acc := 26.0 if target_v.length() > hv.length() else 34.0
 		hv = hv.move_toward(target_v, acc * delta)
 		if wish.length() > 0.1:
@@ -240,6 +241,11 @@ func draw_gear() -> void:
 
 ## Squares him up to the crosshair and holds his feet for `sec` (unless forced motion carries him).
 func commit(sec: float, id := "") -> void:
+	if TouchPad.active:
+		# a thumb cannot aim like a mouse: the blow goes at the foe he is all but facing, and the view comes with it
+		var e := assist_target()
+		if e != null:
+			cam.turn_to(e.global_position)
 	yaw = cam.yaw + PI
 	rotation.y = yaw
 	lock_until = maxf(lock_until, _t + sec)
@@ -278,7 +284,32 @@ func forward() -> Vector3:
 
 
 func aim_dir() -> Vector3:
-	return -cam.camera.global_basis.z
+	return cam.aim_dir()
+
+
+## Touch aim assist: the foe a blow should go at. Near him, anything in the front half-circle (the nearest to the
+## aim wins); further out, only what is close to the aim's line. Nothing behind him: he is never spun about.
+func assist_target() -> Kobold:
+	var best: Kobold = null
+	var best_s := INF
+	var f := flat_aim()
+	for e in Game.inst.enemies:
+		if not is_instance_valid(e) or e.dead:
+			continue
+		var to: Vector3 = e.global_position - global_position
+		to.y = 0.0
+		var dist := to.length()
+		if dist > 22.0 or dist < 0.05:
+			continue
+		var ang := rad_to_deg(f.angle_to(to / dist))
+		var cone := 80.0 if dist < 7.0 else lerpf(80.0, 18.0, clampf((dist - 7.0) / 9.0, 0.0, 1.0))
+		if ang > cone:
+			continue
+		var s := ang + dist * 4.0
+		if s < best_s:
+			best_s = s
+			best = e
+	return best
 
 
 func flat_aim() -> Vector3:
@@ -293,6 +324,11 @@ func pick_target(reach: float, cone_deg := 14.0) -> Kobold:
 	var best_s := INF
 	var o := cam.camera.global_position
 	var d := aim_dir()
+	if TouchPad.active:
+		# by thumb: measured on the ground from where he stands, and wider
+		o = global_position + Vector3(0, 0.8, 0)
+		d = flat_aim()
+		cone_deg *= 1.5
 	for e in Game.inst.enemies:
 		if not is_instance_valid(e) or e.dead:
 			continue

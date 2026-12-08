@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b36x0xxtddeu1"
 path.s3tc="res://.godot/imported/pine_bark_4_d.webp-0f2aad0ea1b1929b0aaa5562bbd9b8a0.s3tc.ctex"
+path.etc2="res://.godot/imported/pine_bark_4_d.webp-0f2aad0ea1b1929b0aaa5562bbd9b8a0.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/pine_bark_4_d.webp"
-dest_files=["res://.godot/imported/pine_bark_4_d.webp-0f2aad0ea1b1929b0aaa5562bbd9b8a0.s3tc.ctex"]
+dest_files=["res://.godot/imported/pine_bark_4_d.webp-0f2aad0ea1b1929b0aaa5562bbd9b8a0.s3tc.ctex", "res://.godot/imported/pine_bark_4_d.webp-0f2aad0ea1b1929b0aaa5562bbd9b8a0.etc2.ctex"]
 
 [params]
 

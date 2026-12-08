@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://pw4jf500jgfg"
 path.s3tc="res://.godot/imported/flags_c.webp-719351c9da8e719b08d671bb15058c9b.s3tc.ctex"
+path.etc2="res://.godot/imported/flags_c.webp-719351c9da8e719b08d671bb15058c9b.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/flags_c.webp"
-dest_files=["res://.godot/imported/flags_c.webp-719351c9da8e719b08d671bb15058c9b.s3tc.ctex"]
+dest_files=["res://.godot/imported/flags_c.webp-719351c9da8e719b08d671bb15058c9b.s3tc.ctex", "res://.godot/imported/flags_c.webp-719351c9da8e719b08d671bb15058c9b.etc2.ctex"]
 
 [params]
 

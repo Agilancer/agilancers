@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dmslmo7pq8fjo"
 path.s3tc="res://.godot/imported/ph_dressed_c.webp-cad1591171f386484e25ecd1ad41598c.s3tc.ctex"
+path.etc2="res://.godot/imported/ph_dressed_c.webp-cad1591171f386484e25ecd1ad41598c.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/ph_dressed_c.webp"
-dest_files=["res://.godot/imported/ph_dressed_c.webp-cad1591171f386484e25ecd1ad41598c.s3tc.ctex"]
+dest_files=["res://.godot/imported/ph_dressed_c.webp-cad1591171f386484e25ecd1ad41598c.s3tc.ctex", "res://.godot/imported/ph_dressed_c.webp-cad1591171f386484e25ecd1ad41598c.etc2.ctex"]
 
 [params]
 

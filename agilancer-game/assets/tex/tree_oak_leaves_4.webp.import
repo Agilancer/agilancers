@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://kjri1f64drwp"
 path.s3tc="res://.godot/imported/tree_oak_leaves_4.webp-75a757d457a39cb7787e4681e0520438.s3tc.ctex"
+path.etc2="res://.godot/imported/tree_oak_leaves_4.webp-75a757d457a39cb7787e4681e0520438.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/tree_oak_leaves_4.webp"
-dest_files=["res://.godot/imported/tree_oak_leaves_4.webp-75a757d457a39cb7787e4681e0520438.s3tc.ctex"]
+dest_files=["res://.godot/imported/tree_oak_leaves_4.webp-75a757d457a39cb7787e4681e0520438.s3tc.ctex", "res://.godot/imported/tree_oak_leaves_4.webp-75a757d457a39cb7787e4681e0520438.etc2.ctex"]
 
 [params]
 

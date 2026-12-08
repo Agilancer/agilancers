@@ -6,6 +6,32 @@ A third-person action RPG combat demo in Godot 4.7. The hero is a heavy plate La
 
 Open this folder in Godot 4.7 (Forward+) and press Play. The main scene is `scenes/game.tscn`.
 
+## Phones and tablets
+
+The game plays by touch. It switches to the touch layout at the first touch (and back at the first key), and starts in it on Android and iOS.
+
+- **Left thumb.** A stick appears where the thumb lands. Push it part way to walk, to the rim to run.
+- **Right thumb.** Drag anywhere that isn't a button to turn the camera. The big button is the lance; the shield button beside it is held to block. The rest of the bar sits in two arcs round them and a column up the edge. Dragging off a held button also turns the camera.
+- **Chains.** When a skill offers a chain, a gold button appears at the bottom; tap it before its rim burns down.
+- **Aim assist.** A blow goes at the foe he is nearly facing, and the camera turns with it. Ground-aimed skills land on that foe.
+- **Book and menu.** Two buttons at the top left. In the skill book, drag skills onto the bar; drag one back up to clear its slot. Android's back button closes the book or toggles the menu.
+
+On a phone the whole interface is drawn up to 1.35x larger, the world is cheaper (a third of the grass blades, two shadow splits, the 3D picture at 75% scale), and the Mobile renderer is used.
+
+To try it on a desktop, where the mouse stands in for a finger:
+
+```
+godot --path . -- --touch --ui-scale=1.35
+```
+
+Add `--rendering-method mobile` before `--path` and `--lite` after `--` to see the phone's renderer and quality. `tools/touch_test.gd` works every control with synthetic fingers and checks the result:
+
+```
+godot --path . --script res://tools/touch_test.gd -- --touch --out=<dir>
+```
+
+`export_presets.cfg` holds an Android preset (arm64, landscape). It needs the Android SDK and a keystore set in the editor. It has not been built or run on a device yet.
+
 ## The Lancer's animation
 
 His moves are authored in Blender on the armour's own skeleton, at game scale, as whole-body clips:

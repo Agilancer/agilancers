@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b68he2bm4v7c"
 path.s3tc="res://.godot/imported/tree_pine_needles_4.webp-3d8d7c4d24128187e122d592728eb544.s3tc.ctex"
+path.etc2="res://.godot/imported/tree_pine_needles_4.webp-3d8d7c4d24128187e122d592728eb544.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/tree_pine_needles_4.webp"
-dest_files=["res://.godot/imported/tree_pine_needles_4.webp-3d8d7c4d24128187e122d592728eb544.s3tc.ctex"]
+dest_files=["res://.godot/imported/tree_pine_needles_4.webp-3d8d7c4d24128187e122d592728eb544.s3tc.ctex", "res://.godot/imported/tree_pine_needles_4.webp-3d8d7c4d24128187e122d592728eb544.etc2.ctex"]
 
 [params]
 

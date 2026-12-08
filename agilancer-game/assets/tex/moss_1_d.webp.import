@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dyxmg1mqjdwr1"
 path.s3tc="res://.godot/imported/moss_1_d.webp-399b9d4f3c6339a90f074624a9682e90.s3tc.ctex"
+path.etc2="res://.godot/imported/moss_1_d.webp-399b9d4f3c6339a90f074624a9682e90.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/moss_1_d.webp"
-dest_files=["res://.godot/imported/moss_1_d.webp-399b9d4f3c6339a90f074624a9682e90.s3tc.ctex"]
+dest_files=["res://.godot/imported/moss_1_d.webp-399b9d4f3c6339a90f074624a9682e90.s3tc.ctex", "res://.godot/imported/moss_1_d.webp-399b9d4f3c6339a90f074624a9682e90.etc2.ctex"]
 
 [params]
 
