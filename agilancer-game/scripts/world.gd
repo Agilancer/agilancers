@@ -58,8 +58,11 @@ func build(progress: Callable = Callable()) -> void:
 	_detail.frequency = 0.06
 	_step(progress, 0.02, "Raising the land")
 	_build_heights()
+	_lap("heights")
 	_build_terrain()
+	_lap("terrain built")
 	await _yield()
+	_lap("first frames")
 	_step(progress, 0.12, "Kindling the sun")
 	_build_environment()
 	await _yield()
@@ -81,7 +84,22 @@ func build(progress: Callable = Callable()) -> void:
 	_step(progress, 0.85, "")
 
 
+var _step_t := 0
+var _lap_t := 0
+
+## Load timing, printed with --steptimes: where the wait goes.
+func _lap(what: String) -> void:
+	var now := Time.get_ticks_msec()
+	if OS.get_cmdline_user_args().has("--steptimes"):
+		print("  lap %s: %d ms" % [what, now - (_lap_t if _lap_t > 0 else _step_t)])
+	_lap_t = now
+
+
 func _step(cb: Callable, p: float, label: String) -> void:
+	var now := Time.get_ticks_msec()
+	if _step_t > 0 and OS.get_cmdline_user_args().has("--steptimes"):
+		print("world step took %d ms, next: %s" % [now - _step_t, label])
+	_step_t = now
 	if cb.is_valid():
 		cb.call(p, label)
 
@@ -195,8 +213,12 @@ func meadow_at(x: float, z: float) -> float:
 	return meadow[_idx(i, j)]
 
 
+## Every texture the world has asked for (tools/web_build.py leaves the rest out of the browser build).
+static var tex_used := {}
+
 func _tex(name: String) -> Texture2D:
 	var p := "res://assets/tex/%s.webp" % name
+	tex_used[name] = true
 	return load(p) if ResourceLoader.exists(p) else null
 
 
@@ -219,8 +241,11 @@ func _build_terrain() -> void:
 			var d := _idx(i + 1, j + 1)
 			st.add_index(a); st.add_index(b); st.add_index(c)
 			st.add_index(b); st.add_index(d); st.add_index(c)
+	_lap("terrain verts")
 	st.generate_tangents()
+	_lap("tangents")
 	var mesh := st.commit()
+	_lap("commit")
 	var mi := MeshInstance3D.new()
 	mi.name = "Terrain"
 	mi.mesh = mesh
@@ -244,6 +269,7 @@ func _build_terrain() -> void:
 	terrain_mat.set_shader_parameter("litter_n", _tex("pinefloor_1_d"))
 	terrain_mat.set_shader_parameter("stones", _tex("road_stones_c"))
 	terrain_mat.set_shader_parameter("stones_n", _tex("road_stones_d"))
+	_lap("terrain textures")
 	mi.material_override = terrain_mat
 	add_child(mi)
 	# collision: a height map the size of the land
@@ -447,8 +473,8 @@ func _build_air() -> void:
 	motes.draw_pass_1 = quad
 	motes.position = Vector3(0, height_at(0, 0) + 4.0, 0)
 	add_child(motes)
-	# ground mist in the forest ring
-	for k in 14:
+	# ground mist in the forest ring (volumetric: the desktop renderer only)
+	for k in (14 if RenderingServer.get_current_rendering_method() == "forward_plus" else 0):
 		var a := TAU * k / 14.0 + _rng.randf() * 0.3
 		var r := _rng.randf_range(34.0, 70.0)
 		var fv := FogVolume.new()

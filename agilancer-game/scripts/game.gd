@@ -46,16 +46,19 @@ const SLOT_KEYS := ["LMB", "RMB", "MMB", "Q", "E", "R", "F", "1", "2", "3", "4",
 
 func _init() -> void:
 	inst = self
-	lite = TouchPad.on_phone() or OS.get_cmdline_user_args().has("--lite")
+	lite = TouchPad.on_phone() or OS.has_feature("web") or OS.get_cmdline_user_args().has("--lite")
 
 
 func _ready() -> void:
 	_setup_input()
 	if lite:
 		var vp := get_viewport()
+		var method := RenderingServer.get_current_rendering_method()
 		vp.scaling_3d_scale = 0.75
-		vp.use_taa = false
-		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+		if method != "forward_plus":
+			vp.use_taa = false
+		if method != "gl_compatibility":
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	Sfx.ensure(self)
 	hud = Hud.new()
 	add_child(hud)
