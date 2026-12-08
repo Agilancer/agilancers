@@ -6,6 +6,20 @@ A third-person action RPG combat demo in Godot 4.7. The hero is a heavy plate La
 
 Open this folder in Godot 4.7 (Forward+) and press Play. The main scene is `scenes/game.tscn`. Add `-- --all` to start with every skill unlocked.
 
+## Play in a browser
+
+The game is published at https://agilancer.github.io/agilancers/play/ and plays on a phone (turn it sideways) or a desktop browser.
+
+The first load downloads about 70 MB and then builds the world and compiles its shaders, so give it a minute. Desktop browsers on Windows compile shaders slowly; expect a longer wait there.
+
+`tools/web_build.py` makes that build. It stages a slimmed copy of the project (only the textures, gear and music the game uses, textures downsized and stored as WebP) and exports it single-threaded for the browser renderer:
+
+```
+python tools/web_build.py <godot console exe> <out dir>
+```
+
+The browser build uses the cheaper phone world and Godot's default font, since browsers have no system serif to borrow.
+
 ## The run
 
 A run is ten waves of kobolds in the glade. Each wave must be cleared before the next comes.

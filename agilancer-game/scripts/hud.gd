@@ -96,6 +96,8 @@ var _end_stats: Label
 var _end_btn: Button
 var rewards_open := false
 var _announce_tw: Tween
+var _cap_next := 0
+var _rotate: Control
 
 const TITLE_KEYS := "WASD move   ·   Mouse aim   ·   LMB lance   ·   RMB hold the shield   ·   Space chain   ·   K skill book   ·   Esc menu"
 const TITLE_TOUCH := "Left thumb moves   ·   Drag to aim   ·   Big button: the lance   ·   Hold the shield to block   ·   Gold button: chain"
@@ -441,6 +443,21 @@ func _ready() -> void:
 	veil.color = Color(0, 0, 0, 0)
 	_full(veil)
 	ui.add_child(veil)
+	# a phone held upright: the game is laid out for a wide screen, so it asks to be turned
+	_rotate = ColorRect.new()
+	_rotate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	(_rotate as ColorRect).color = Color(0.02, 0.018, 0.015, 0.96)
+	_rotate.mouse_filter = Control.MOUSE_FILTER_STOP
+	_rotate.visible = false
+	var rl := _label("Turn your phone sideways", 120, GOLD, font_title())
+	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rl.offset_left = 120
+	rl.offset_right = -120
+	_rotate.add_child(rl)
+	ui.add_child(_rotate)
 	apply_touch(TouchPad.active)
 	get_viewport().size_changed.connect(func() -> void: apply_touch(TouchPad.active))
 
@@ -1018,6 +1035,8 @@ func show_play() -> void:
 
 func _process(delta: float) -> void:
 	_update_mouse()
+	if _rotate:
+		_rotate.visible = ui.size.y > ui.size.x * 1.1
 	if _title_logo and title.visible:
 		(_title_logo.material as ShaderMaterial).set_shader_parameter("t", Time.get_ticks_msec() / 1000.0)
 	if not play.visible or Game.inst == null or Game.inst.player == null:
@@ -1113,6 +1132,13 @@ func _update_mouse() -> void:
 			and DisplayServer.window_is_focused():
 		want = Input.MOUSE_MODE_CAPTURED
 	if Input.mouse_mode != want:
+		if want == Input.MOUSE_MODE_CAPTURED and OS.has_feature("web"):
+			# a browser grants the pointer only on a click, and scolds a page that keeps asking: ask on a press, and
+			# not more than once a second
+			var now := Time.get_ticks_msec()
+			if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or now < _cap_next:
+				return
+			_cap_next = now + 1000
 		Input.mouse_mode = want
 
 
