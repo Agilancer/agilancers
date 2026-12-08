@@ -58,13 +58,42 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+# The buttons are not drawn onto the screen directly. Each is some twenty shapes (discs, an emblem, a rim, a name),
+# and a dozen of them were 280 things to draw every frame, most of the interface's cost in a browser. They are drawn
+# into a picture of their own (_vp) only when one of them changes, at most twelve times a second (at once for a
+# press), and the screen gets that picture: one thing to draw.
+var _vp: SubViewport
+var _stage: Control
+var _view: PadView
+var _stale := true
+var _urgent := true
+var _drawn_at := 0
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_vp = SubViewport.new()
+	_vp.transparent_bg = true
+	_vp.disable_3d = true
+	_vp.gui_disable_input = true
+	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_vp)
+	_stage = Control.new()
+	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vp.add_child(_stage)
+	_view = PadView.new()
+	_view.pad = self
+	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pm := CanvasItemMaterial.new()
+	pm.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA      # a picture drawn onto nothing comes out premultiplied
+	_view.material = pm
+	add_child(_view)
+	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for i in 15:
 		var b := Btn.new()
 		b.kind = "slot"
 		b.i = i
-		add_child(b)
+		_stage.add_child(b)
 		_slots.append(b)
 		btns.append(b)
 	_chain = _make("chain")
@@ -81,9 +110,29 @@ func _ready() -> void:
 func _make(kind: String) -> Btn:
 	var b := Btn.new()
 	b.kind = kind
-	add_child(b)
+	_stage.add_child(b)
 	btns.append(b)
 	return b
+
+
+## A button has changed: its picture is drawn again (now, for a press; else within a twelfth of a second).
+func stale(now := false) -> void:
+	_stale = true
+	_urgent = _urgent or now
+
+
+## The buttons' picture at the screen's own pixels, whatever the canvas is stretched by.
+func _fit() -> void:
+	var k := float(DisplayServer.window_get_size().x) / maxf(1.0, size.x)
+	if k <= 0.0:
+		k = 1.0
+	_vp.size = Vector2i((size * k).ceil()).max(Vector2i(8, 8))
+	_vp.size_2d_override = Vector2i(size.ceil())
+	_vp.size_2d_override_stretch = true
+	if "oversampling_override" in _vp:
+		_vp.set("oversampling_override", k)
+	_stage.size = size
+	stale(true)
 
 
 ## How much larger the whole interface is drawn under a thumb: 1.35 on a phone (about 65 mm of screen height), down
@@ -231,6 +280,8 @@ func stick_rest() -> Vector2:
 
 # ---- the frame --------------------------------------------------------------------------------------------------------
 
+var _sig := 0
+
 func _process(delta: float) -> void:
 	if not active:
 		return
@@ -239,15 +290,29 @@ func _process(delta: float) -> void:
 	var bar: Array = Game.inst.player.skills.bar if Game.inst and Game.inst.player else []
 	var key := ",".join(bar)
 	if key != _bar_key or size != _size_key:
+		if size != _size_key:
+			_fit()
 		_bar_key = key
 		_size_key = size
 		_place()
+		stale(true)
+		_view.queue_redraw()
 	var sk: Skills = Game.inst.player.skills if Game.inst and Game.inst.player else null
 	_chain.offer = sk != null and sk.chain_id != "" and sk.now() < sk.chain_until
 	if not _playing() and (_stick_id >= 0 or _look_id >= 0 or not _held.is_empty()):
 		_release_all()
 	_idle = 0.0 if _stick_id >= 0 else _idle + delta
-	queue_redraw()
+	# the stick is drawn again only when it has moved (see Hud.Bar on why)
+	var h := hash([_stick_id >= 0, _stick_o, _stick_v, size])
+	if h != _sig:
+		_sig = h
+		queue_redraw()
+	var now := Time.get_ticks_msec()
+	if _stale and visible and (_urgent or now - _drawn_at >= 80):
+		_stale = false
+		_urgent = false
+		_drawn_at = now
+		_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _draw() -> void:
@@ -433,6 +498,36 @@ func _look(rel: Vector2) -> void:
 		Game.inst.player.cam.look(rel * LOOK)
 
 
+# ---- the buttons' picture on the screen -------------------------------------------------------------------------------
+
+class PadView extends Control:
+	var pad: TouchPad
+
+	func _draw() -> void:
+		if pad == null or pad._vp == null:
+			return
+		var tex := pad._vp.get_texture()
+		var k := Vector2(pad._vp.size) / pad.size
+		var all := Rect2(Vector2.ZERO, pad.size)
+		# the thumb's cluster as one piece (the buttons' rims and rings reach past their own squares, and two pieces
+		# that overlapped would be laid on twice); the book and the menu, up in the corner, each their own
+		var cluster := Rect2()
+		var pieces: Array[Rect2] = []
+		for b in pad.btns:
+			if not b.visible and b.kind != "chain":
+				continue
+			var r := Rect2(b.position, b.size)
+			if b.kind == "book" or b.kind == "menu":
+				pieces.append(r.grow(6.0))
+			else:
+				cluster = r if cluster.size == Vector2.ZERO else cluster.merge(r)
+		if cluster.size != Vector2.ZERO:
+			pieces.append(cluster.grow(20.0))
+		for r in pieces:
+			var q := r.intersection(all)
+			draw_texture_rect_region(tex, q, Rect2(q.position * k, q.size * k))
+
+
 # ---- a round button ---------------------------------------------------------------------------------------------------
 
 class Btn extends Control:
@@ -445,10 +540,52 @@ class Btn extends Control:
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	var _sig := 0
+
+	## Drawn again only when what it shows has changed (see Hud.Bar): a cooldown's sweep moves in 120 steps, a
+	## pulsing rim 25 times a second, and a button at rest is not drawn again at all.
+	var _was_down := false
+
 	func _process(delta: float) -> void:
 		pop = maxf(0.0, pop - delta * 5.0)
-		if is_visible_in_tree():
+		if not visible or not TouchPad.inst.visible:
+			return
+		var a: Array = [down, offer, int(pop * 12.0)]
+		var sk := _skills()
+		if kind == "pager":
+			a.append(TouchPad.inst.pages)
+			a.append(TouchPad.inst.page)
+			if sk:
+				for i2 in TouchPad.inst._other:
+					var oid := str(sk.bar[i2])
+					if oid != "" and sk.usable(oid):
+						a.append(true)
+						break
+		elif sk and (kind == "slot" or kind == "chain"):
+			var id: String = sk.chain_id if kind == "chain" else str(sk.bar[i])
+			a.append(id)
+			if id != "" and Skills.DEFS.has(id) and not (kind == "chain" and not offer):
+				var d: Dictionary = Skills.DEFS[id]
+				var rem := sk.ready_in(id)
+				if rem > 0.0:
+					a.append(int(120.0 * rem / Hud.inst.cd_total(id)))
+					a.append(ceili(rem * 10.0))
+				a.append(sk.player.mp < float(d.mp) * (0.5 if kind == "chain" else 1.0))
+				a.append(sk.usable(id))
+				if kind == "chain":
+					a.append(Time.get_ticks_msec() / 40)
+					a.append(int(80.0 * (sk.chain_until - sk.now()) / Skills.CHAIN_WINDOW))
+				elif sk.chain_id == id and sk.now() < sk.chain_until:
+					a.append(Time.get_ticks_msec() / 40)
+				if kind == "slot" and i < Hud.inst.slots.size():
+					a.append(int(Hud.inst.slots[i].flash * 24.0))
+					a.append(Hud.inst.slots[i].flash_ok)
+		var h := hash(a)
+		if h != _sig:
+			_sig = h
 			queue_redraw()
+			TouchPad.inst.stale(down != _was_down)
+			_was_down = down
 
 	func _skills() -> Skills:
 		return Game.inst.player.skills if Game.inst and Game.inst.player else null

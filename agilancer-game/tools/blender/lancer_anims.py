@@ -27,8 +27,17 @@ LANCE = PROJ + "/assets/gear/lances/silver_lance.glb"
 SHIELD = PROJ + "/assets/gear/shields/tower_lancer.glb"
 LANCE_GRIP = 0.95                            # metres from the butt to the fist
 SHIELD_SCALE = Vector((1.4, 1.15, 1.15))
-SHIELD_OFF = (-0.206, -0.07, -0.37)          # metres along the fist's (z: toward him, x: knuckles, y: up)
-SHIELD_ROT = (0.0, 0.0, 0.0)                 # degrees, the board turned in the fist frame (x, y, z euler)
+# The board is held as a tower shield is: by one horizontal handle across the middle of its back, in the fist, the
+# arm hanging nearly straight (the Roman scutum's grip). In the fist's frame (x: knuckles, y: shaft toward the thumb,
+# z: x cross y) the handle runs along the shaft, and the knuckles point 45 deg down and forward of the board's face,
+# which is where a hanging arm and a raised one both leave the wrist near straight. SHIELD_M's columns are the
+# board's own axes (x across, y up, z out of its back) in that frame.
+_Q = 0.70710678
+SHIELD_M = Matrix(((0.0, -_Q, -_Q), (1.0, 0.0, 0.0), (0.0, -_Q, _Q)))
+# where the board model's origin sits from the fist, metres, in the board's axes (across, up, toward its painted
+# face): the fist is 4 cm above the board's middle, close behind its back
+SHIELD_AT = (0.0, 0.026, 0.10)
+SHIELD_REACH = 0.56                          # metres from the shoulder the fist can be (the arm all but straight)
 
 GS = None
 
@@ -345,8 +354,8 @@ def gear():
         else:
             x, y, z = G.col[0].xyz, G.col[1].xyz, G.col[2].xyz
             B = Matrix((x, y, z)).transposed()
-            B = B @ Matrix(Matrix.Rotation(0, 3, 'X')) @ Euler_to_mat(SHIELD_ROT) @ Matrix.Diagonal(SHIELD_SCALE)
-            off = (z * SHIELD_OFF[0] + x * SHIELD_OFF[1] + y * SHIELD_OFF[2]) * g
+            off = (B @ SHIELD_M @ Vector((SHIELD_AT[0], SHIELD_AT[1], -SHIELD_AT[2]))) * g
+            B = B @ SHIELD_M @ Matrix.Diagonal(SHIELD_SCALE)
             W = B.to_4x4() @ Matrix.Diagonal((g, g, g, 1))
             W.translation = G.translation + off
         o.parent = a
@@ -388,8 +397,8 @@ def shield_fist(c, up, face):
     """the fist point and frame that put the board's centre at c, its up along `up`, its painted face toward `face`"""
     up = up.normalized()
     face = (face - up * face.dot(up)).normalized()
-    # board frame (scaled out): x = knuckles, y = up(shaft) turned by SHIELD_ROT, z = -painted
-    R0 = Euler_to_mat(SHIELD_ROT)
+    # board frame: x across, y up, z = -painted; the fist's frame is that turned back through the mount
+    R0 = SHIELD_M
     # the grip frame G gives the board G @ R0; we want the board's y = up and its z = -face
     by = up
     bz = -face
@@ -401,7 +410,7 @@ def shield_fist(c, up, face):
     # the board's centre in the mount: SHIELD_OFF plus the model's own centre
     cen = arm().get("shield_centre", [0, 0, 0])
     cen = Bm @ Matrix.Diagonal(SHIELD_SCALE) @ Vector(cen) * g
-    off = (z * SHIELD_OFF[0] + x * SHIELD_OFF[1] + y * SHIELD_OFF[2]) * g
+    off = (Bm @ Vector((SHIELD_AT[0], SHIELD_AT[1], -SHIELD_AT[2]))) * g
     grip = c - off - cen
     return grip, y, x
 
@@ -486,6 +495,13 @@ def apply(P):
         grip, shaft, knuck = P["lg"], P["ld"], P["lk"]
     else:
         grip, shaft, knuck = shield_fist(P["sc"], P["su"], P["sf"])
+        # the board goes where the arm can hold it: asked for further from the shoulder than the arm reaches, it
+        # (and the fist with it) comes back along that line
+        sh = wpos("LeftArm")
+        d = grip - sh
+        lim = SHIELD_REACH * gs()
+        if d.length > lim:
+            grip = sh + d.normalized() * lim
     Rl = _hand_rot("Left", shaft, knuck)
     _set(O["T_LH"], Matrix.Translation(grip - Rl @ Vector(F["Left"][2])) @ Rl.to_4x4())
     upd()

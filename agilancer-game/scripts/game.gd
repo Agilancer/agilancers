@@ -4,9 +4,15 @@ class_name Game
 extends Node3D
 
 static var inst: Game
-## A phone or tablet (or --lite): the cheaper world (see World: grass, shadows) and a 3D picture drawn at three
-## quarters of the screen's pixels.
+## A phone, a tablet or a browser (or --lite): the cheaper world (see World: trees, grass, shadows, shaders) and a 3D
+## picture drawn at a share of the screen's pixels that is tuned to the frame rate as you play (see _govern).
 static var lite := false
+## The frame rate over the last second of play, and the share of the screen's pixels the 3D picture is drawn at
+## (shown in the pause menu).
+static var fps_now := 0.0
+static var scale_now := 1.0
+## --perf, or ?perf on the browser build's address: a line of running costs at the top of the screen.
+static var perf := false
 
 enum Mode { LOADING, TITLE, PLAY, DEAD, WON }
 
@@ -47,6 +53,9 @@ const SLOT_KEYS := ["LMB", "RMB", "MMB", "Q", "E", "R", "F", "1", "2", "3", "4",
 func _init() -> void:
 	inst = self
 	lite = TouchPad.on_phone() or OS.has_feature("web") or OS.get_cmdline_user_args().has("--lite")
+	perf = OS.get_cmdline_user_args().has("--perf")
+	if OS.has_feature("web"):
+		perf = perf or str(JavaScriptBridge.eval("window.location.search")).contains("perf")
 
 
 func _ready() -> void:
@@ -54,11 +63,15 @@ func _ready() -> void:
 	if lite:
 		var vp := get_viewport()
 		var method := RenderingServer.get_current_rendering_method()
-		vp.scaling_3d_scale = 0.75
 		if method != "forward_plus":
 			vp.use_taa = false
 		if method != "gl_compatibility":
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+		# the hero's and the kobolds' own lower-detail meshes come in sooner
+		vp.mesh_lod_threshold = 2.5
+		# a slow frame must not be answered with a pile of physics steps, each of which makes the next frame slower
+		Engine.max_physics_steps_per_frame = 3
+		_gov_load()
 	Sfx.ensure(self)
 	hud = Hud.new()
 	add_child(hud)
@@ -71,6 +84,7 @@ func _ready() -> void:
 	add_child(world)
 	await get_tree().process_frame
 	await world.build(func(p: float, label: String) -> void: hud.loading_progress(p, label))
+	_gov_apply()
 	# the hero, waiting at the head of the path
 	player = Player.new()
 	player.name = "Player"
@@ -159,6 +173,231 @@ func _process(delta: float) -> void:
 	if player:
 		world.follow(player.global_position)
 	_update_numbers()
+	if lite and mode != Mode.LOADING and not no_govern:
+		_govern()
+	if perf:
+		_perf_tick()
+
+
+var _perf_off := ""
+
+## Browser only, with ?perf: parts of the game switched off from the page's console (window.__dbg = "trees hud"), to
+## see in the line above what each costs there.
+func _perf_switches(off: String) -> void:
+	if off == _perf_off or world == null:
+		return
+	_perf_off = off
+	var has := func(w: String) -> bool: return (" " + off + " ").contains(" " + w + " ")
+	hud.visible = not has.call("hud")
+	if hud.pad:
+		hud.pad.modulate.a = 0.0 if has.call("pad") else 1.0
+		for b in hud.pad.btns:
+			b.process_mode = Node.PROCESS_MODE_DISABLED if has.call("pad") else Node.PROCESS_MODE_INHERIT
+			b.visible = b.visible and not has.call("pad")
+	for c in world.get_children():
+		var nm := String(c.name)
+		if c is MultiMeshInstance3D:
+			c.visible = not has.call("grass" if nm.begins_with("Grass_") else "trees")
+		elif c is MeshInstance3D:
+			c.visible = not has.call("ground" if nm == "Terrain" else "ruins")
+		elif c is GPUParticles3D:
+			c.visible = not has.call("motes")
+	world.sun.shadow_enabled = not has.call("shadows")
+	world.env.background_mode = Environment.BG_COLOR if has.call("sky") else Environment.BG_SKY
+	world.env.glow_enabled = not has.call("glow")
+	if player:
+		player.body.visible = not has.call("hero")
+		player.body.process_mode = Node.PROCESS_MODE_DISABLED if has.call("heroanim") else Node.PROCESS_MODE_INHERIT
+	for e in enemies:
+		if is_instance_valid(e):
+			e.visible = not has.call("foes")
+	fx_root.visible = not has.call("fx")
+	get_viewport().disable_3d = has.call("no3d")
+
+
+var _perf_t := 0
+var _perf_n := 0
+var _perf_sum := [0.0, 0.0, 0.0, 0.0, 0.0]
+var _perf_label: Label
+
+## The running costs, averaged over a second: frames a second, the picture's share of the pixels, then milliseconds
+## a frame in the scripts and animation, in the physics and in the renderer's own work on the processor, then the
+## things drawn and the triangles in them. (For finding out what a slow phone is slow at.)
+func _perf_tick() -> void:
+	var vp := get_viewport().get_viewport_rid()
+	if _perf_label == null:
+		RenderingServer.viewport_set_measure_render_time(vp, true)
+		_perf_label = Label.new()
+		_perf_label.add_theme_font_size_override("font_size", 20)
+		_perf_label.add_theme_color_override("font_outline_color", Color.BLACK)
+		_perf_label.add_theme_constant_override("outline_size", 6)
+		_perf_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		_perf_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_perf_label.position.y = 96.0
+		_perf_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var layer := CanvasLayer.new()
+		layer.layer = 90
+		layer.add_child(_perf_label)
+		add_child(layer)
+		_perf_t = Time.get_ticks_msec()
+	_perf_n += 1
+	_perf_sum[0] += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	_perf_sum[1] += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	_perf_sum[2] += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
+	_perf_sum[3] += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	_perf_sum[4] += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+	var ms := Time.get_ticks_msec() - _perf_t
+	if ms < 1000:
+		return
+	var n := float(_perf_n)
+	var line := "%d fps  ·  picture %d%% (cuts %d)  ·  script %.1f  physics %.1f  render %.1f ms  ·  %d draws  %dk tris  ·  %d foes" % [
+		roundi(n * 1000.0 / ms), roundi(get_viewport().scaling_3d_scale * 100.0), _gov_cut, _perf_sum[0] / n, _perf_sum[1] / n, _perf_sum[2] / n,
+		int(_perf_sum[3] / n), int(_perf_sum[4] / n / 1000.0), alive()]
+	_perf_label.text = line
+	if OS.has_feature("web"):
+		print(line)
+		_perf_switches(str(JavaScriptBridge.eval("window.__dbg || ''")))
+	_perf_t = Time.get_ticks_msec()
+	_perf_n = 0
+	_perf_sum = [0.0, 0.0, 0.0, 0.0, 0.0]
+
+
+# ---- holding the frame rate (the phone and browser tier) ----------------------------------------------------------------
+#
+# Nobody can say beforehand what a given phone will manage, so the game watches its own frame rate and trims the
+# picture until it holds: first the share of the screen's pixels the 3D picture is drawn at, a tenth at a time, then
+# the cuts in GOV_CUTS in turn. Resolution comes back when there is room for it; the other cuts stay for the
+# session. Where it settles is kept (GFX_FILE), so the next visit starts there instead of starting slow.
+#
+# If drawing fewer pixels does not make frames come faster, the pixels were never the trouble (the processor is):
+# that step is undone and the next cut is tried in its place.
+
+const GFX_FILE := "user://agilancer_gfx.json"
+const GOV_LOW := 48.0           # under this for two seconds running: trim
+const GOV_HIGH := 57.0          # over this for six: there is room for more pixels
+## the cuts after resolution, in order: [what, value]
+const GOV_CUTS := [["scale_min", 0.5], ["glow", 0.0], ["grass", 0.55], ["shadows", 0.0], ["scale_min", 0.4], ["grass", 0.3]]
+
+static var no_govern := false   # tests: leave the picture alone
+var _gov_scale := 0.75
+var _gov_floor := 0.6           # resolution is not lowered past this until a cut says so
+var _gov_ceil := 1.0
+var _gov_cut := 0               # how many of GOV_CUTS have been made
+var _gov_last := 0
+var _gov_t := 0.0
+var _gov_n := 0
+var _gov_hitch := false
+var _gov_low := 0
+var _gov_high := 0
+var _gov_hold := 4              # seconds to sit out (after a change, at the start)
+var _gov_was := 0.0             # the frame rate before the last step down in resolution (0: nothing to judge)
+var _gov_res_dead := false      # fewer pixels did not help: leave resolution be
+
+
+func _gov_load() -> void:
+	var phone := TouchPad.on_phone()
+	_gov_ceil = 0.75 if phone else 1.0
+	_gov_scale = 0.6 if phone else 0.75
+	_gov_floor = _gov_scale
+	if FileAccess.file_exists(GFX_FILE) and not no_govern:
+		var d = JSON.parse_string(FileAccess.get_file_as_string(GFX_FILE))
+		if d is Dictionary:
+			_gov_cut = clampi(int(d.get("cuts", 0)), 0, GOV_CUTS.size())
+			_gov_scale = clampf(float(d.get("scale", _gov_scale)), 0.4, _gov_ceil)
+	_gov_apply()
+
+
+## Puts the governor's state into the picture (also once the world is built: its glow, grass and sun).
+func _gov_apply() -> void:
+	if not lite:
+		return
+	var glow := not TouchPad.on_phone()
+	var grass := 1.0
+	var shadows := true
+	_gov_floor = minf(_gov_floor, _gov_scale)
+	for k in _gov_cut:
+		match GOV_CUTS[k][0]:
+			"scale_min": _gov_floor = minf(_gov_floor, GOV_CUTS[k][1])
+			"glow": glow = false
+			"grass": grass = GOV_CUTS[k][1]
+			"shadows": shadows = false
+	scale_now = _gov_scale
+	get_viewport().scaling_3d_scale = _gov_scale
+	if world and world.env:
+		world.env.glow_enabled = glow
+		if world.sun:
+			world.sun.shadow_enabled = shadows
+		if not is_equal_approx(world.grass_density, grass):
+			world.set_grass_density(grass)
+
+
+func _gov_save() -> void:
+	var f := FileAccess.open(GFX_FILE, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"cuts": _gov_cut, "scale": _gov_scale}))
+
+
+func _govern() -> void:
+	var now := Time.get_ticks_usec()
+	var dt := (now - _gov_last) / 1e6
+	_gov_last = now
+	if dt > 1.0:
+		# a pause, a hidden tab, the first frame: start the count again
+		_gov_t = 0.0
+		_gov_n = 0
+		_gov_hitch = false
+		return
+	if dt > 0.2:
+		_gov_hitch = true       # a shader being built or a picture loaded, not the frame rate
+	_gov_t += dt
+	_gov_n += 1
+	if _gov_t < 1.0:
+		return
+	var fps := _gov_n / _gov_t
+	var hitch := _gov_hitch
+	_gov_t = 0.0
+	_gov_n = 0
+	_gov_hitch = false
+	if hitch:
+		return
+	fps_now = fps
+	if _gov_hold > 0:
+		_gov_hold -= 1
+		return
+	if _gov_was > 0.0:
+		# the last step down in resolution: did it buy anything?
+		if fps < _gov_was * 1.06 and fps < GOV_LOW:
+			_gov_scale = minf(_gov_ceil, _gov_scale + 0.1)
+			_gov_res_dead = true
+		_gov_was = 0.0
+	if fps < GOV_LOW:
+		_gov_high = 0
+		_gov_low += 1
+		if _gov_low < 2:
+			return
+		_gov_low = 0
+		if not _gov_res_dead and _gov_scale > _gov_floor + 0.01:
+			_gov_was = fps
+			_gov_scale = maxf(_gov_floor, _gov_scale - 0.1)
+		elif _gov_cut < GOV_CUTS.size():
+			_gov_cut += 1
+		else:
+			return
+		_gov_hold = 2
+		_gov_apply()
+		_gov_save()
+	elif fps > GOV_HIGH:
+		_gov_low = 0
+		_gov_high += 1
+		if _gov_high >= 6 and _gov_scale < _gov_ceil - 0.01 and not _gov_res_dead:
+			_gov_high = 0
+			_gov_scale = minf(_gov_ceil, _gov_scale + 0.05)
+			_gov_hold = 2
+			_gov_apply()
+			_gov_save()
+	else:
+		_gov_low = 0
+		_gov_high = 0
 
 
 const TITLE_YAW := 0.05      # on the title the hero turns from the ruin toward us (his side-on stance reads three-quarters)

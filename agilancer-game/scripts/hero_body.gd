@@ -107,8 +107,11 @@ var shield_off := Vector3(0.0, 0.0, 0.0)
 var shield_rot := Vector3.ZERO
 ## the pack's tower shields are 0.44 x 1.14 m: broadened and lengthened to a Lancer's board (~0.62 x 1.3 m)
 const SHIELD_SCALE := Vector3(1.4, 1.15, 1.15)
-## the board's mount in the fist frame, metres: (along the palm normal, along the knuckles, along the shaft)
-const SHIELD_OFF := Vector3(-0.206, -0.07, -0.37)
+## the board's own axes (x across, y up, z out of its back) in the fist's frame (x knuckles, y shaft, z x cross y)
+const SHIELD_M := Basis(Vector3(0, 1, 0), Vector3(-0.70710678, 0, -0.70710678), Vector3(-0.70710678, 0, 0.70710678))
+## where the board model's origin sits from the fist, metres, in the board's axes (across, up, toward its painted
+## face): the fist is 4 cm above the board's middle, close behind its back
+const SHIELD_AT := Vector3(0.0, 0.026, 0.10)
 
 func _grip_frame(side: String) -> Transform3D:
 	var hb := skel.find_bone(side + "Hand")
@@ -141,15 +144,14 @@ func _fit_gear() -> void:
 	if shield.get_parent() != hand_l:
 		shield.reparent(hand_l, false)
 	var gl := _grip_frame("Left")
-	# the tower board hangs from a grip high on its back: the board's height runs along the fist's shaft line, its
-	# centre 0.37 m below the fist and 0.21 m out past the knuckles' face, so the forearm lies across its back with the
-	# plate clear of it. The same mount the moves were authored with (SHIELD_OFF in tools/blender/lancer_anims.py).
-	var knuck := gl.basis.x
-	var up := gl.basis.y
-	var face := gl.basis.z
-	var sb := Basis(up.cross(face).normalized(), up, face)
+	# the tower board is held as a tower shield is: by one horizontal handle across the middle of its back, in the
+	# fist, the arm hanging nearly straight. The handle runs along the fist's shaft line; the knuckles point 45 deg
+	# down and forward of the board's face, which leaves the wrist near straight with the arm hanging or raised.
+	# The same mount the moves were authored with (SHIELD_M and SHIELD_AT in tools/blender/lancer_anims.py).
+	var sb := gl.basis.orthonormalized() * SHIELD_M
+	var at := sb * Vector3(SHIELD_AT.x, SHIELD_AT.y, -SHIELD_AT.z)
 	sb = sb * Basis.from_euler(shield_rot * PI / 180.0) * Basis.from_scale(SHIELD_SCALE)
-	shield_hand_xf = Transform3D(sb.scaled(Vector3.ONE * inv), gl.origin + (face * SHIELD_OFF.x + knuck * SHIELD_OFF.y + up * SHIELD_OFF.z) * inv)
+	shield_hand_xf = Transform3D(sb.scaled(Vector3.ONE * inv), gl.origin + at * inv)
 	lance_hand_xf = lance.transform
 	_back_frames()
 	_apply_stow()

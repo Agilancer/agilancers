@@ -5,11 +5,20 @@ float vnoise(vec2 p) {
 	vec2 u = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash21(i), hash21(i + vec2(1, 0)), u.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), u.x), u.y);
 }
+// LITE (the phone and browser tier, set by World.shader): three octaves in place of five, brought to the same range
+#ifdef LITE
+float fbm(vec2 p) {
+	float v = 0.0, a = 0.5;
+	for (int i = 0; i < 3; i++) { v += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; }
+	return v * 1.107;
+}
+#else
 float fbm(vec2 p) {
 	float v = 0.0, a = 0.5;
 	for (int i = 0; i < 5; i++) { v += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; }
 	return v;
 }
+#endif
 float vnoise3(vec3 p) {
 	vec3 i = floor(p), f = fract(p);
 	vec3 u = f * f * (3.0 - 2.0 * f);

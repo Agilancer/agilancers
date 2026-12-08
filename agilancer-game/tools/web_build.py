@@ -9,7 +9,8 @@
 #     one copy for phones and another for desktops): world colour 1024, world detail 512, armour, gear and kobolds
 #     512 (the armour is sixteen parts, each with its own texture)
 #   - single-threaded, because GitHub Pages does not send the headers a threaded build needs
-# The game itself picks the cheaper world (Game.lite) and, on a phone, the touch layout and larger interface.
+# The game itself picks the cheaper world (Game.lite: see "The phone and browser tier" in the README) and, on a phone,
+# the touch layout and larger interface. Add ?perf to the page's address for a line of running costs.
 import os
 import re
 import shutil

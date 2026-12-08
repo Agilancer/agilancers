@@ -48,7 +48,24 @@ The game plays by touch. It switches to the touch layout at the first touch (and
 - **Aim assist.** He turns to the foe he is nearly facing and the blow goes at it. The camera stays put unless that foe is more than 35° off to one side, and then eases at most 25° toward it. Ground-aimed skills land on that foe.
 - **Book and menu.** Two buttons at the top left. In the skill book, drag skills onto the bar; drag one back up to clear its slot. Android's back button closes the book or toggles the menu.
 
-On a phone the whole interface is drawn up to 1.35x larger, the world is cheaper (a third of the grass blades, two shadow splits, the 3D picture at 75% scale), and the Mobile renderer is used.
+On a phone the whole interface is drawn up to 1.35x larger, and the phone tier of the world is used (below).
+
+### The phone and browser tier
+
+A phone, a tablet and any browser get a cheaper picture (`Game.lite`; `--lite` on a desktop): about 0.9 million triangles and 420 things drawn a frame in the glade, where the full picture has several times both.
+
+- **Trees.** The hero never leaves the meadow, so each tree sits in a fixed ring about it. Near trunks keep a sixth of their triangles, far ones a twentieth or less (the importer's own lower-detail meshes, handed to the MultiMeshes); far crowns keep half or a quarter of their leaf cards, drawn larger. Only the near ring casts shadows, through plainer copies.
+- **Grass.** About a sixth of the blades, wider, in chunks the camera can cull (on every tier: one MultiMesh for the whole field put every blade through the vertex shader every frame).
+- **Shadows.** One 2048 shadow map over the fight in place of four splits over the wood.
+- **Shaders.** The world's shaders are built with `LITE` defined (`World.shader`): the ground works its broad noise out per vertex and drops its detail normals, bark and leaves are colour only, stone uses one picture, the clouds stand still.
+- **Interface.** Every widget redraws only when what it shows changes, and the touch buttons are drawn into a picture of their own at most twelve times a second (they were 280 things to draw every frame).
+- **Frame rate.** The game watches its own frame rate and trims until it holds: the share of the screen's pixels the 3D picture is drawn at, then glow, grass density and shadows. Resolution comes back when there is room. Where it settles is remembered for the next visit.
+
+The pause menu shows the frame rate and the picture's scale. For the full readout (frame rate, milliseconds in scripts, physics and rendering, things drawn, triangles) start with `--perf`, or add `?perf` to the browser build's address. `tools/perf_probe.gd` measures a frame natively and switches parts of the picture off to show what each costs:
+
+```
+godot --rendering-method gl_compatibility --path . --script res://tools/perf_probe.gd -- --lite --touch
+```
 
 To try it on a desktop, where the mouse stands in for a finger:
 

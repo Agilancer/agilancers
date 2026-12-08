@@ -75,10 +75,17 @@ void fragment() {
 	vec3 p = opos * scale;
 	vec3 c1, n1, c2, n2;
 	tri(stone, stone_n, p, N, w, off, c1, n1);
-	tri(stone2, stone2_n, p * 1.13, N, w, off + 3.7, c2, n2);
 	// both pictures brought to the same mean brightness, so a second stone differs in grain, not in value
 	float l1 = max(0.04, dot(textureLod(stone, vec2(0.5), 12.0).rgb, vec3(0.3, 0.59, 0.11)));
+#ifdef LITE
+	// the phone tier cuts every stone from the first picture
+	c2 = c1;
+	n2 = n1;
+	float l2 = l1;
+#else
+	tri(stone2, stone2_n, p * 1.13, N, w, off + 3.7, c2, n2);
 	float l2 = max(0.04, dot(textureLod(stone2, vec2(0.5), 12.0).rgb, vec3(0.3, 0.59, 0.11)));
+#endif
 	c1 *= mix(1.0, 0.5 / l1, norm_lum);
 	c2 *= mix(1.0, 0.5 / l2, norm_lum);
 	float pick = step(1.0 - second, fract(sid * 91.7));
@@ -99,9 +106,14 @@ void fragment() {
 	col *= mix(1.0, 0.8 + 0.34 * mid, macro);
 	float vert = 1.0 - smoothstep(0.35, 0.8, abs(N.y));
 	// broad drifts of old weathering, dark and a little green, hanging in long vertical stains
+#ifdef LITE
+	float stain = vnoise(vec2((wp.x + wp.z) * 0.9, wp.y * 0.43) + 13.0);
+	float streak = 0.0;
+#else
 	float stain = fbm(vec2((wp.x + wp.z) * 0.42, wp.y * 0.2) + 13.0);
-	col = mix(col, col * vec3(0.52, 0.56, 0.47), smoothstep(0.46, 0.76, stain) * 0.8 * macro);
 	float streak = fbm(vec2((wp.x + wp.z) * 2.6, wp.y * 0.16 + 5.0));
+#endif
+	col = mix(col, col * vec3(0.52, 0.56, 0.47), smoothstep(0.46, 0.76, stain) * 0.8 * macro);
 	float rain = smoothstep(0.45, 0.75, streak) * vert * (0.55 + 0.45 * smoothstep(3.0, 0.0, dtop));
 	col *= mix(1.0, 0.64, rain * macro);
 	col *= mix(1.0, 0.82, smoothstep(1.2, 0.0, dtop) * vert * macro);   // stained just under the broken tops
@@ -109,12 +121,18 @@ void fragment() {
 	col *= mix(1.0, 0.55, foot * macro);
 	col *= mix(1.0, 0.32, pow(cav, 1.3));
 	// lichen
+#ifndef LITE
 	float li = smoothstep(0.73, 0.79, fbm(wp.xy * 3.1 + wp.z * 1.7 + sid * 3.0));
 	col = mix(col, col * vec3(1.18, 1.2, 0.95) + vec3(0.04, 0.045, 0.02), li * 0.55 * vert);
+#endif
 
 	// moss: on whatever faces the sky, down from the broken tops, up from the ground, in the joints
 	float m1 = fbm(wp.xz * 0.9 + wp.y * 0.6 + 2.0);
+#ifdef LITE
+	float m2 = mid;
+#else
 	float m2 = vnoise3(wp * 3.3);
+#endif
 	float upf = smoothstep(0.25, 0.85, N.y);
 	float up = upf * moss_up;
 	// down the faces from the broken tops (the tops themselves are left to what faces the sky, so they stay patchy)
@@ -125,7 +143,12 @@ void fragment() {
 	mo = smoothstep(0.5, 0.7, mo * mossiness + (m2 - 0.5) * 0.55);
 	vec3 mp = wp * moss_scale;
 	vec3 mc, mn;
+#ifdef LITE
+	mc = texture(moss, vec2(mp.z, mp.y * aspect)).rgb * w.x + texture(moss, mp.xz).rgb * w.y + texture(moss, vec2(mp.x, mp.y * aspect)).rgb * w.z;
+	mn = sn;
+#else
 	tri(moss, moss_n, mp, N, w, vec2(0.0), mc, mn);
+#endif
 	mc *= mix(vec3(0.62, 0.78, 0.4), vec3(0.85, 0.92, 0.5), m1) * mix(0.75, 1.05, m2);
 	mc *= mix(1.0, 0.6, pow(cav, 1.5));
 	col = mix(col, mc, mo);

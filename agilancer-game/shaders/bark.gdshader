@@ -33,9 +33,11 @@ void fragment() {
 	w /= (w.x + w.y + w.z);
 	vec3 p = opos * scale;
 	vec3 b = tri(bark, p, w).rgb;
-	vec3 bn = tri(bark_n, p, w).rgb;
 	vec3 m = tri(moss, opos * 0.8, w).rgb * vec3(0.75, 0.95, 0.55);
+#ifndef LITE
+	vec3 bn = tri(bark_n, p, w).rgb;
 	vec3 mn = tri(moss_n, opos * 0.8, w).rgb;
+#endif
 	float n = fbm(opos.xz * 1.3 + opos.y * 0.7 + v_rnd * 17.0);
 	float up = smoothstep(0.1, 0.7, onrm.y);
 	float base = 1.0 - smoothstep(0.3, 2.6, opos.y + n * 1.2);
@@ -47,8 +49,10 @@ void fragment() {
 	// cavities darker
 	col *= mix(0.55, 1.0, smoothstep(0.15, 0.6, dot(b, vec3(0.333))));
 	ALBEDO = col;
+#ifndef LITE
 	NORMAL_MAP = mix(bn, mn, mo);
 	NORMAL_MAP_DEPTH = 1.4;
+#endif
 	ROUGHNESS = mix(0.88, 0.95, mo);
 	SPECULAR = 0.25;
 }

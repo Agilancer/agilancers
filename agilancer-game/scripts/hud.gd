@@ -1287,9 +1287,15 @@ func set_book(open: bool) -> void:
 		_refresh_points()
 
 
+var _perf: Label
+
 func set_menu(open: bool) -> void:
 	menu_open = open
 	menu.visible = open
+	if open and _perf:
+		_perf.text = "%d frames a second" % roundi(Game.fps_now if Game.fps_now > 0.0 else Engine.get_frames_per_second())
+		if Game.lite:
+			_perf.text += "  ·  picture at %d%%" % roundi(Game.scale_now * 100.0)
 	_pause(open)
 	Sfx.play("ui_open" if open else "ui_close", -10.0)
 
@@ -1523,6 +1529,10 @@ func _build_menu() -> void:
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(c)
 	_help = c
+	# how the game is running: something to go by (and to report) on a phone
+	_perf = _label("", 14, DIM, font_body())
+	_perf.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_perf)
 
 
 func _build_dead() -> void:
@@ -1699,12 +1709,25 @@ class Bar extends Control:
 		if lag < frac:
 			lag = frac
 		text = "%d / %d" % [int(ceil(v)), int(m)]
+	# Every widget here draws itself again only when what it shows has changed: it gathers that into one number
+	# (_sig) each frame and redraws when the number differs. Drawing them all every frame, as they once did, was
+	# half the cost of a whole frame, and worse in a browser.
+	var _sig := 0
+	func _sheen() -> float:
+		# where the sheen stands along the bar (-1: off it); the phone tier has none
+		if Game.lite:
+			return -1.0
+		var cx := (fmod(Time.get_ticks_msec() / 1000.0 * 0.35, 1.6) - 0.3) * size.x
+		return cx if cx > 0.0 and cx < size.x * frac else -1.0
 	func _process(delta: float) -> void:
 		if hold > 0.0:
 			hold -= delta
 		else:
 			lag = move_toward(lag, frac, delta * 0.8)
-		queue_redraw()
+		var h := hash([roundi(size.x * frac * 2.0), roundi(size.x * lag * 2.0), text, int(_sheen() / 3.0), col])
+		if h != _sig:
+			_sig = h
+			queue_redraw()
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		var gold := Color(0.78, 0.6, 0.32, 0.95)
@@ -1721,9 +1744,7 @@ class Bar extends Control:
 			draw_rect(Rect2(0, 0, w, size.y * 0.38), col)
 			draw_rect(Rect2(0, 1, w, 1.5), Color(1, 1, 1, 0.28))
 			# a slow sheen running along the full part
-			var t := Time.get_ticks_msec() / 1000.0
-			var sx := fmod(t * 0.35, 1.6) - 0.3
-			var cx := sx * size.x
+			var cx := _sheen()
 			if cx > 0.0 and cx < w:
 				for k in 6:
 					var o := float(k - 3) * 6.0
@@ -1775,9 +1796,27 @@ class SlotBox extends Control:
 		if Game.inst == null or Game.inst.player == null:
 			return ""
 		return Game.inst.player.skills.bar[i]
+	var _sig := 0
 	func _process(delta: float) -> void:
 		flash = maxf(0.0, flash - delta * 3.0)
-		queue_redraw()
+		if not is_visible_in_tree():
+			return
+		var id := _id()
+		var a: Array = [id, int(flash * 24.0), flash_ok, TouchPad.active]
+		var sk: Skills = Game.inst.player.skills if Game.inst and Game.inst.player else null
+		if id != "" and sk:
+			var rem := sk.ready_in(id)
+			if rem > 0.0:
+				a.append(int(120.0 * rem / Hud.inst.cd_total(id)))
+				a.append(ceili(rem * 10.0))
+			a.append(sk.player.mp < float(Skills.DEFS[id].mp))
+			a.append(sk.usable(id))
+			if sk.chain_id == id and sk.now() < sk.chain_until:
+				a.append(Time.get_ticks_msec() / 40)
+		var h := hash(a)
+		if h != _sig:
+			_sig = h
+			queue_redraw()
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		draw_rect(r, Color(0.02, 0.018, 0.015, 0.9))
@@ -1938,8 +1977,16 @@ class ChainPrompt extends Control:
 		scale = Vector2.ONE * 1.18
 		var tw := create_tween()
 		tw.tween_property(self, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var _sig := 0
 	func _process(_d: float) -> void:
-		queue_redraw()
+		if not is_visible_in_tree() or Game.inst == null or Game.inst.player == null:
+			return
+		var sk := Game.inst.player.skills
+		var on := sk.chain_id != "" and sk.now() < sk.chain_until and not Hud.inst.book_open
+		var h := hash([on, sk.chain_id, Time.get_ticks_msec() / 33 if on else 0])
+		if h != _sig:
+			_sig = h
+			queue_redraw()
 	func _draw() -> void:
 		if Game.inst == null or Game.inst.player == null:
 			return
@@ -1967,12 +2014,16 @@ class ChainPrompt extends Control:
 class Crosshair extends Control:
 	var hot := 0.0
 	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
 		var want := 0.0
 		if Game.inst and Game.inst.player and Game.inst.mode == Game.Mode.PLAY:
 			if Game.inst.player.pick_target(24.0, 3.0) != null:
 				want = 1.0
+		var was := hot
 		hot = move_toward(hot, want, delta * 8.0)
-		queue_redraw()
+		if hot != was:
+			queue_redraw()
 	func _draw() -> void:
 		var c := size * 0.5
 		var col := Color(1, 1, 1, 0.8).lerp(Color(1.0, 0.45, 0.25, 0.95), hot)
@@ -1986,8 +2037,26 @@ class Crosshair extends Control:
 ## Small icons for the buffs that are running, each darkening clockwise as it runs out, its edge pulsing at the end.
 class BuffRow extends Control:
 	var _full_of := {}
+	var _sig := 0
 	func _process(_d: float) -> void:
-		queue_redraw()
+		if not is_visible_in_tree() or Game.inst == null or Game.inst.player == null:
+			return
+		var sk := Game.inst.player.skills
+		var a: Array = []
+		for b in ["line", "hallowed", "iron", "rush", "shout"]:
+			if sk.has_buff(b):
+				var left: float = sk.buffs[b] - sk.now()
+				if b == "hallowed":
+					left = maxf(0.0, float(sk.get_meta("hallowed_end", sk.now())) - sk.now())
+				a.append(b)
+				a.append(int(left * 10.0))
+				a.append(sk.line)
+				if left < 3.0:
+					a.append(Time.get_ticks_msec() / 40)
+		var h := hash(a)
+		if h != _sig:
+			_sig = h
+			queue_redraw()
 	func _draw() -> void:
 		if Game.inst == null or Game.inst.player == null:
 			return
@@ -2033,8 +2102,18 @@ class BuffRow extends Control:
 ## where there is one.
 class ChipRow extends Control:
 	var k: Kobold
+	var _sig := 0
 	func _process(_d: float) -> void:
-		queue_redraw()
+		if not is_visible_in_tree():
+			return
+		var a: Array = []
+		for c in _chips():
+			a.append(c[0])
+			a.append(int(float(c[2]) * 10.0))
+		var h := hash(a)
+		if h != _sig:
+			_sig = h
+			queue_redraw()
 	func _chips() -> Array:
 		var out: Array = []
 		if k == null or not is_instance_valid(k):
@@ -2096,6 +2175,7 @@ class ChipRow extends Control:
 ## The shield arm's stamina: a thin gold bar that shows while it is short or the shield is up; red when broken.
 class StaBar extends Control:
 	var a := 0.0
+	var _sig := 0
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _process(delta: float) -> void:
@@ -2104,7 +2184,11 @@ class StaBar extends Control:
 			return
 		var want := 1.0 if (p.sta < Player.STA_MAX - 0.5 or p.guarding) else 0.0
 		a = move_toward(a, want, delta * (6.0 if want > a else 1.5))
-		queue_redraw()
+		var broken := p.now() < p.guard_broken_until
+		var h := hash([int(a * 50.0), roundi(size.x * p.sta / Player.STA_MAX), p.sta < Player.STA_BLOCK, broken, Time.get_ticks_msec() / 40 if broken else 0])
+		if h != _sig:
+			_sig = h
+			queue_redraw()
 	func _draw() -> void:
 		var p := Game.inst.player if Game.inst else null
 		if p == null or a <= 0.01:
@@ -2128,8 +2212,18 @@ class StaBar extends Control:
 ## Blows coming from where he cannot see: an arc at the edge of a ring round the screen's middle, toward each kobold
 ## winding up outside the view. Red and wider for one that cannot be blocked.
 class ThreatRing extends Control:
+	var _busy := false
 	func _process(_d: float) -> void:
-		queue_redraw()
+		# drawn again each frame only while some kobold is winding up (the arcs turn with the camera)
+		var any := false
+		if Game.inst and Game.inst.mode == Game.Mode.PLAY:
+			for e in Game.inst.enemies:
+				if is_instance_valid(e) and not e.dead and e.state == Kobold.S.WINDUP:
+					any = true
+					break
+		if any or _busy:
+			queue_redraw()
+		_busy = any
 	func _draw() -> void:
 		var g := Game.inst
 		if g == null or g.player == null or g.mode != Game.Mode.PLAY:
