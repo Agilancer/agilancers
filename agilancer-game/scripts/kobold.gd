@@ -49,10 +49,29 @@ var _banner: Node3D
 static var _banner_t: Texture2D
 var _hit_anim_t := 0.0
 var display_name := "Kobold"
+var slinger := false             # keeps its distance and slings stones
+var boss := false                # the war-chief of the last wave
+var _glinted := false
+var _cc: Array[float] = []       # when it was last thrown down, stunned or launched (for its growing resistance)
+var resist_until := 0.0          # shrugging off knockdowns, stuns and launches until then
+var _warn: Node3D
+var _called := false             # the war-chief has called his kin (once, at half health)
+var _rim_base := 0.0             # the war-chief's standing red rim
+
+const WIND := 0.65               # a raider's wind-up, seconds; the glint comes 0.3 s before the blow
+const WIND_CHIEF := 0.9
+const WIND_SLAM := 1.25          # the chieftain's ground slam: cannot be blocked, only left
+const SLAM_R := 3.6
 
 
-func setup(kind: int, is_chief: bool) -> void:
-	chief = is_chief
+## kind: 0 skulker, 1 raider, 2 brute (the chieftains' frame), 3 slinger. `wave` hardens it: +10% health and +6%
+## damage for each wave past the first.
+func setup(kind: int, is_chief: bool, wave := 1, is_boss := false) -> void:
+	chief = is_chief or is_boss
+	boss = is_boss
+	slinger = kind == 3 and not chief
+	if slinger:
+		kind = 0
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4
 	floor_snap_length = 0.5
@@ -65,18 +84,21 @@ func setup(kind: int, is_chief: bool) -> void:
 		ab = ab.merge(m.get_aabb())
 		m.material_override = _material_of(m)
 	# the Lancer is the big one here: raiders stand about two thirds his height, a chieftain towers over them
-	height = 1.95 if chief else randf_range(1.2, 1.34)
+	height = (2.35 if boss else 1.95) if chief else (randf_range(1.08, 1.16) if slinger else randf_range(1.2, 1.34))
 	var sc := height / maxf(ab.size.y, 0.01)
 	model.scale = Vector3.ONE * sc
 	_base_scale = sc
 	model.rotation.y = 0.0
-	radius = (0.75 if chief else 0.45)
-	hp_max = 4200.0 if chief else randf_range(820.0, 1000.0)
+	radius = ((0.9 if boss else 0.75) if chief else 0.45)
+	hp_max = (9500.0 if boss else 4200.0) if chief else (randf_range(520.0, 620.0) if slinger else randf_range(820.0, 1000.0))
+	dmg = (400.0 if boss else 340.0) if chief else (110.0 if slinger else 150.0)
+	var w := maxi(0, wave - 1)
+	hp_max *= 1.0 + 0.10 * w
+	dmg *= 1.0 + 0.06 * w
 	hp = hp_max
-	dmg = 340.0 if chief else 150.0
 	speed = 3.6 if chief else randf_range(4.0, 4.6)
 	poise = 3.0 if chief else 1.0
-	display_name = "Kobold Chieftain" if chief else ["Kobold Skulker", "Kobold Raider", "Kobold Brute"][kind]
+	display_name = ("Kobold War-Chief" if boss else "Kobold Chieftain") if chief else ("Kobold Slinger" if slinger else ["Kobold Skulker", "Kobold Raider", "Kobold Brute"][kind])
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = radius * 0.8
@@ -100,7 +122,11 @@ func _material_of(m: MeshInstance3D) -> Material:
 	if src is StandardMaterial3D:
 		var d := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
 		# a touch brighter and a warm rim so they read against the shadowed grass at range
-		d.albedo_color = d.albedo_color * Color(1.18, 1.14, 1.1)
+		d.albedo_color = d.albedo_color * (Color(0.82, 1.0, 1.12) if slinger else (Color(0.42, 0.4, 0.44) if boss else (Color(0.95, 0.78, 0.62) if chief else Color(1.18, 1.14, 1.1))))
+		if boss:
+			# dark iron hide; the red is a rim of light on his outline (the flash pass below, held on), not a tint
+			d.metallic = 0.35
+			d.roughness = 0.55
 		d.rim_enabled = true
 		d.rim = 0.35
 		d.rim_tint = 0.55
@@ -113,6 +139,10 @@ func _material_of(m: MeshInstance3D) -> Material:
 		var fm := ShaderMaterial.new()
 		fm.shader = load("res://shaders/fx/rim_flash.gdshader")
 		fm.set_shader_parameter("amount", 0.0)
+		if boss:
+			_rim_base = 0.42
+			fm.set_shader_parameter("color", Color(1.0, 0.2, 0.08))
+			fm.set_shader_parameter("amount", _rim_base)
 		d.next_pass = fm
 		_flash_mats.append(fm)
 		_mats.append(d)
@@ -190,7 +220,32 @@ func _physics_process(delta: float) -> void:
 				var dir := to / maxf(dist, 0.01)
 				_attack_cd -= delta
 				var reach := 1.6 + radius + Player.RADIUS
-				if dist > reach + 0.2:
+				if slinger:
+					# stays 8-13 m out, backing off if he closes, and slings when it has a clear moment
+					var away := 0.0
+					if dist < 7.0:
+						away = -1.0
+					elif dist > 13.0:
+						away = 1.0
+					var side2 := dir.cross(Vector3.UP) * _strafe * 0.5
+					hv = (dir * away + side2 + _separation()).normalized() * spd * (0.9 if away != 0.0 else 0.35)
+					# never back out of the meadow into the dark of the wood
+					var flat := Vector3(global_position.x, 0, global_position.z)
+					if flat.length() > World.FIGHT_R - 2.0 and hv.dot(flat) > 0.0:
+						hv -= flat.normalized() * hv.dot(flat.normalized())
+					var want := "run" if hv.length() > 2.5 else "walk"
+					if anim.current_animation != want:
+						_play(want, 0.2)
+					if _attack_cd <= 0.0 and dist > 3.5 and dist < 18.0:
+						if _winding() >= 3:
+							_attack_cd = 0.3
+						else:
+							hv = Vector3.ZERO
+							_glinted = false
+							_set_state(S.WINDUP)
+							_play("atk2", 0.12, 0.7)
+							_cur_attack = "sling"
+				elif dist > reach + 0.2:
 					# circle a little when close so a pack doesn't queue in a line
 					var side := dir.cross(Vector3.UP) * _strafe * (0.6 if dist < 6.0 else 0.0)
 					hv = (dir + side + _separation()).normalized() * spd * (0.55 if dist < 4.0 and _attack_cd > 0.3 else 1.0)
@@ -202,18 +257,43 @@ func _physics_process(delta: float) -> void:
 					if anim.current_animation not in ["idle", "idle2"]:
 						_play("idle2", 0.2)
 					if _attack_cd <= 0.0:
-						_set_state(S.WINDUP)
-						var atk: String = ["atk1", "atk2", "atk3", "atk4"][randi() % 4] if not chief else ["atk3", "atk5"][randi() % 2]
-						_play(atk, 0.12, 0.8)
-						_cur_attack = atk
+						if _winding() >= 3:
+							# three already have their arms back: this one waits its turn
+							_attack_cd = 0.25
+						else:
+							_glinted = false
+							_set_state(S.WINDUP)
+							var atk: String = ["atk1", "atk2", "atk3", "atk4"][randi() % 4] if not chief else ["atk3", "atk5"][randi() % 2]
+							if chief and randf() < (0.45 if boss else 0.33):
+								# the ground slam: a red ring marks where it will land; the shield is no use against it
+								atk = "slam"
+								_play("atk5", 0.2, 0.45)
+								_warn = Fx.rune_circle(global_position + Vector3(0, 0.06, 0), SLAM_R, Color(1.0, 0.16, 0.08), WIND_SLAM + 0.1, 3.2)
+								Sfx.play_at("roar", global_position + Vector3(0, 1.5, 0), -3.0, 0.7)
+								Hud.inst.tip("slam", "A red ring cannot be blocked: get clear of it")
+							else:
+								_play(atk, 0.12, 0.8)
+							_cur_attack = atk
+							if global_position.distance_to(pl.global_position) < 5.0:
+								Hud.inst.tip("guard", Hud.inst.words("Hold RMB to raise the shield", "Hold the shield button to block"))
 				_face(pl.global_position, delta, 10.0)
 		S.WINDUP:
-			_face(pl.global_position, delta, 6.0)
-			var wind := 0.55 if not chief else 0.8
+			if _cur_attack != "slam":
+				_face(pl.global_position, delta, 6.0)
+			var wind := wind_len()
+			if not _glinted and state_t >= wind - 0.3:
+				# the tell: a glint off the weapon and a ring of steel, 0.3 s before the blow (the perfect block's window)
+				_glinted = true
+				_glint(_cur_attack == "slam")
 			if state_t >= wind:
 				_set_state(S.STRIKE)
 				anim.speed_scale = 1.25
-				_strike()
+				if _cur_attack == "sling":
+					_sling()
+				elif _cur_attack == "slam":
+					_slam()
+				else:
+					_strike()
 		S.STRIKE:
 			hv = global_basis.z * 2.0 * maxf(0.0, 0.25 - state_t) * 4.0
 			if state_t > 0.3:
@@ -221,7 +301,7 @@ func _physics_process(delta: float) -> void:
 		S.RECOVER:
 			if state_t > 0.55:
 				anim.speed_scale = 1.0
-				_attack_cd = randf_range(1.4, 2.8) if not chief else randf_range(1.8, 3.0)
+				_attack_cd = (randf_range(1.4, 2.8) if not slinger else randf_range(2.6, 4.0)) if not chief else randf_range(1.8, 3.0)
 				_strafe = -_strafe if randf() < 0.4 else _strafe
 				_set_state(S.CHASE)
 				_play("run", 0.2)
@@ -284,11 +364,76 @@ func _physics_process(delta: float) -> void:
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 11.0)
 		for m in _flash_mats:
-			m.set_shader_parameter("amount", _flash)
+			m.set_shader_parameter("amount", maxf(_flash, _rim_base))
 		model.scale = Vector3.ONE * _base_scale * (1.0 + 0.09 * _flash)
 	_update_bar(delta)
 	if _banner:
 		_banner.rotation = Vector3(sin(_t * 3.1) * 0.06 + 0.05, sin(_t * TAU * 0.8) * 0.2, sin(_t * 2.3 + 1.0) * 0.05)
+
+
+## How long this wind-up runs.
+func wind_len() -> float:
+	if _cur_attack == "slam":
+		return WIND_SLAM
+	if _cur_attack == "sling":
+		return 0.85
+	return WIND_CHIEF if chief else WIND
+
+
+## Kobolds with an arm back or a blow in the air: no more than three at once.
+static func _winding() -> int:
+	var n := 0
+	for e in Game.inst.enemies:
+		if is_instance_valid(e) and not e.dead and (e.state == S.WINDUP or e.state == S.STRIKE):
+			n += 1
+	return n
+
+
+func _glint(red: bool) -> void:
+	var col := Color(1.0, 0.2, 0.1) if red else Color(1.0, 0.95, 0.75)
+	var at := global_position + Vector3(0, height * 0.92, 0) + global_basis.z * 0.25
+	var mi := MeshInstance3D.new()
+	mi.mesh = Fx._quad(Vector2(1.0, 1.0))
+	mi.material_override = Fx.glow_mat(col, 5.0, 0, true)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Fx.root().add_child(mi)
+	mi.global_position = at
+	mi.scale = Vector3.ONE * 0.15
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3.ONE * (1.3 if red else 0.85), 0.1).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "scale", Vector3.ONE * 0.02, 0.2).set_ease(Tween.EASE_IN)
+	tw.tween_callback(mi.queue_free)
+	Fx.flash(at, col, 2.5, 3.5, 0.3)
+	Sfx.play_at("equip", at, -7.0, 1.7 if not red else 1.1)
+
+
+## A slung stone: flies flat and fast at where he stands; the shield stops it.
+func _sling() -> void:
+	var pl := Game.inst.player
+	var from := global_position + Vector3(0, height * 0.85, 0) + global_basis.z * 0.3
+	var at := pl.global_position + Vector3(0, 1.15, 0) + Vector3(pl.velocity.x, 0, pl.velocity.z) * 0.25
+	Sfx.play_at("throw", from, -8.0, 1.5)
+	var st := Stone.new()
+	st.dir = (at - from).normalized()
+	st.dmg = dmg
+	st.src = global_position
+	Fx.root().add_child(st)
+	st.global_position = from
+
+
+## The chieftain's ground slam: everything in the ring is struck, shield or no shield.
+func _slam() -> void:
+	var pl := Game.inst.player
+	var at := global_position
+	Sfx.play_at("slam", at, 0.0, 0.8)
+	Sfx.play_at("quake", at, -4.0)
+	Fx.slam_impact(at + global_basis.z * 0.8, SLAM_R * 0.8, Color(1.0, 0.35, 0.15), global_basis.z, true)
+	Fx.crack(at + Vector3(0, 0.05, 0), global_basis.z, SLAM_R * 1.6, true, Color(1.0, 0.3, 0.1, 1.0))
+	Game.inst.shake(0.9, 0.35)
+	var to := pl.global_position - at
+	to.y = 0.0
+	if to.length() < SLAM_R + Player.RADIUS and pl.is_on_floor():
+		pl.take_hit(dmg * 1.5, at, true, true)
 
 
 var _cur_attack := "atk1"
@@ -344,6 +489,9 @@ func hurt(amount: float, kind := "flinch", from := Vector3.ZERO, force := 0.0, c
 	if hp <= 0.0:
 		_die(away, maxf(force, 3.0))
 		return
+	if boss and not _called and hp < hp_max * 0.5:
+		_called = true
+		Game.inst.boss_call(self)
 	if chief and kind in ["flinch", "stagger"]:
 		kind = "none" if kind == "flinch" else "flinch"
 	match kind:
@@ -368,10 +516,32 @@ func hurt(amount: float, kind := "flinch", from := Vector3.ZERO, force := 0.0, c
 func stagger(push: Vector3, _len: float) -> void:
 	if dead or state in [S.DOWN, S.AIRBORNE, S.STUN]:
 		return
+	if (chief or _t < resist_until) and state in [S.WINDUP, S.STRIKE]:
+		# a chieftain, or a kobold that is resisting, is not knocked out of a blow it has begun: only a stun stops it
+		return
 	_push = push
 	_set_state(S.STAGGER)
 	anim.speed_scale = 1.0
 	_play("hit2", 0.05, 1.2)
+
+
+## Each time it is thrown down, stunned or launched within six seconds of the last, it resists more: the second
+## lasts half as long, and after that it shrugs them off for four seconds ("Resist"), so a pack cannot be kept on
+## its back for ever. Returns how much of the effect lands (1, 0.5 or 0).
+func _cc_scale() -> float:
+	if _t < resist_until:
+		return 0.0
+	var recent := 0
+	for t in _cc:
+		if _t - t < 6.0:
+			recent += 1
+	if recent >= 2:
+		resist_until = _t + 4.0
+		_cc.clear()
+		Game.inst.callout(global_position + Vector3(0, height + 0.5, 0), "RESIST", Color(0.85, 0.88, 0.95))
+		return 0.0
+	_cc.append(_t)
+	return 1.0 if recent == 0 else 0.5
 
 
 func knockdown(push: Vector3, sec: float) -> void:
@@ -380,6 +550,12 @@ func knockdown(push: Vector3, sec: float) -> void:
 	if chief:
 		stagger(push * 0.5, 0.5)
 		return
+	var k := _cc_scale()
+	if k <= 0.0:
+		stagger(push * 0.4, 0.5)
+		return
+	sec *= k
+	_drop_warn()
 	_push = push
 	_down_len = sec
 	_rising = false
@@ -395,8 +571,14 @@ func launch(push: Vector3, vy: float) -> void:
 	if chief:
 		stagger(push * 0.4, 0.5)
 		return
+	var k := _cc_scale()
+	if k <= 0.0:
+		stagger(push * 0.4, 0.5)
+		return
+	_cc_down = 1.2 * k
+	_drop_warn()
 	_push = push
-	_vy = vy
+	_vy = vy * (1.0 if k >= 1.0 else 0.75)
 	_set_state(S.AIRBORNE)
 	_play("death", 0.05, 1.4)
 	_remove_stun_fx()
@@ -406,15 +588,30 @@ func _land() -> void:
 	Fx.dust(global_position, 1.2)
 	Sfx.play_at("land", global_position, -10.0)
 	_push = _push * 0.3
-	_down_len = 1.2
+	_down_len = _cc_down
 	_set_state(S.DOWN)
 	state_t = 0.2
+
+
+var _cc_down := 1.2
+
+
+## A wind-up cut short takes its warning ring with it.
+func _drop_warn() -> void:
+	if _warn and is_instance_valid(_warn):
+		_warn.queue_free()
+	_warn = null
 
 
 func stun(sec: float) -> void:
 	if dead:
 		return
-	_stun_len = sec * (0.5 if chief else 1.0)
+	var k := _cc_scale()
+	if k <= 0.0:
+		stagger(Vector3.ZERO, 0.4)
+		return
+	_drop_warn()
+	_stun_len = sec * (0.5 if chief else 1.0) * k
 	_push = Vector3.ZERO
 	_set_state(S.STUN)
 	anim.speed_scale = 1.0
@@ -442,6 +639,8 @@ func _remove_stun_fx() -> void:
 func pull(to: Vector3, spd: float) -> void:
 	if dead:
 		return
+	if (chief or _t < resist_until) and state in [S.WINDUP, S.STRIKE]:
+		return      # a chain does not drag a chieftain, or a kobold that is resisting, out of its blow
 	_pull_to = to
 	_pull_speed = spd * (0.6 if chief else 1.0)
 	_set_state(S.PULLED)
@@ -498,6 +697,7 @@ func _die(away: Vector3, force: float) -> void:
 	anim.speed_scale = 1.0
 	_play("death" if randf() < 0.5 else "death2", 0.08, 1.1)
 	_remove_stun_fx()
+	_drop_warn()
 	collision_layer = 0
 	Sfx.play_at("crunch", global_position + Vector3(0, 1, 0), -6.0)
 	Game.inst.on_enemy_died(self)
@@ -590,6 +790,8 @@ func _arm(kind: int) -> void:
 	shaft = (shaft - along * shaft.dot(along)).normalized()
 	var fist := Transform3D(Basis(along, shaft, along.cross(shaft)), wrist + (knuck - wrist) * 0.75)
 	var w := _hang(sk, "mixamorig_RightHand", fist)
+	if boss:
+		w.scale *= 1.35      # the war-chief's club is a tree
 	var pick := (kind + randi()) % 3 if not chief else 3
 	match pick:
 		0:      # spear: held a third of the way up, a leaf blade and a bone collar
@@ -740,3 +942,47 @@ static func _banner_tex() -> Texture2D:
 	img.generate_mipmaps()
 	_banner_t = ImageTexture.create_from_image(img)
 	return _banner_t
+
+
+## A slinger's stone in flight.
+class Stone extends Node3D:
+	var dir := Vector3.FORWARD
+	var dmg := 100.0
+	var src := Vector3.ZERO
+	var _life := 0.0
+	const SPEED := 19.0
+
+	func _ready() -> void:
+		var mi := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.085
+		sm.height = 0.17
+		sm.radial_segments = 8
+		sm.rings = 4
+		mi.mesh = sm
+		mi.material_override = Kobold._mat(Color(0.34, 0.32, 0.3), 0.0, 0.9)
+		add_child(mi)
+		var tr := MeshInstance3D.new()
+		tr.mesh = Fx._quad(Vector2(0.09, 0.9))
+		tr.material_override = Fx.glow_mat(Color(0.9, 0.86, 0.78), 0.9, 0, false)
+		tr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(tr)
+		tr.position = Vector3(0, 0, 0.5)
+		tr.rotation = Vector3(-PI / 2, 0, 0)
+
+	func _physics_process(delta: float) -> void:
+		_life += delta
+		var step := dir * SPEED * delta
+		# it drops a little as it goes
+		dir = (dir + Vector3(0, -0.35, 0) * delta).normalized()
+		look_at(global_position + dir, Vector3.UP)
+		global_position += step
+		var pl := Game.inst.player
+		if pl and not pl.dead and global_position.distance_to(pl.global_position + Vector3(0, 1.1, 0)) < 0.75:
+			pl.take_hit(dmg, src, false)
+			queue_free()
+			return
+		var g := Game.inst.world.height_at(global_position.x, global_position.z)
+		if global_position.y < g + 0.05 or _life > 1.8:
+			Fx.dust(Vector3(global_position.x, g, global_position.z), 0.5)
+			queue_free()

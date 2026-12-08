@@ -33,6 +33,19 @@ const STATES := {
 	"spring": [0.0, 1.0, 0.0, Vector2.ZERO, "l_spring", 1.2, 1.14, 6],
 	"wallop": [0.0, 1.0, 0.0, Vector2.ZERO, "l_wallop", 1.1, 1.36, 6],
 	"lunge": [0.0, 1.0, 0.0, Vector2.ZERO, "l_lunge", 1.2, 1.14, 6],
+	"backstep": [0.0, 1.0, 0.0, Vector2.ZERO, "l_backstep", 1.6, 0.768, 6],
+	"shout": [0.0, 1.0, 0.0, Vector2.ZERO, "l_shout", 1.0, 1.099, 6],
+	"throw": [0.0, 1.0, 0.0, Vector2.ZERO, "l_throw", 1.3, 0.696, 6],
+	"chains": [0.0, 1.0, 0.0, Vector2.ZERO, "l_chains", 1.0, 1.164, 6],
+	"place": [0.0, 1.0, 0.0, Vector2.ZERO, "l_place", 1.2, 0.862, 6],
+	"cast": [0.0, 1.0, 0.0, Vector2.ZERO, "l_cast", 1.0, 1.164, 6],
+	"plant": [0.0, 1.0, 0.0, Vector2.ZERO, "l_plant", 1.15, 1.153, 6],
+	"stomp": [0.0, 1.0, 0.0, Vector2.ZERO, "l_stomp", 1.2, 0.997, 6],
+	"earth": [0.0, 1.0, 0.0, Vector2.ZERO, "l_earth", 1.15, 1.181, 6],
+	"nova": [0.0, 1.0, 0.0, Vector2.ZERO, "l_nova", 1.2, 1.024, 6],
+	"spin": [0.0, 1.0, 0.0, Vector2.ZERO, "l_spin", 1.3, 1.244, 6],
+	"hit": [0.0, 1.0, 0.0, Vector2.ZERO, "l_hit", 1.3, 0.473, 6],
+	"death": [0.0, 1.0, 0.0, Vector2.ZERO, "l_death", 1.0, 1.617, 6],
 }
 
 # the hero faces +Z, so his left is +X. front: three-quarter from his front right (the lance side); side: square from
@@ -233,23 +246,41 @@ func _state(nm: String, s: Array, vs: PackedStringArray, cell: int, out: String)
 				if pj.y > y + 0.02:
 					continue
 				var vj: Vector3 = (pj - (prev[j] as Vector3)) / dt
-				best = minf(best, absf(vj.dot(travel) + speed))
+				var sl := vj.dot(travel) + speed
+				if absf(sl) < absf(best):
+					best = sl
 			samples.append([side, y, best])
 	sheet.save_png(out + "/%s.png" % nm)
-	# planted-foot slip, cm/s: of |v_along + speed| of the bearing part over the frames each foot is within 2 cm of the
-	# floor, the median (the contact itself) and the 90th percentile (its touch-down and lift-off frames)
+	# planted-foot slip. A contact is a run of samples with the bearing part of the sole (heel or toe cap) within 1.2 cm
+	# of the floor; its first and last two samples are the landing and the lift-off (the foot arriving or leaving at the
+	# body's speed) and are left out. Reported: the median speed of the sole over the ground through the contacts
+	# (cm/s), and the furthest the sole slides over the ground in any one contact (cm): a planted foot slides under 3 cm.
 	var line := "%-12s" % nm
 	if (clip == "" or held) and speed > 0.1:
 		for side in ["Left", "Right"]:
 			var vals := PackedFloat32Array()
+			var slide := 0.0
+			var contacts := 0
+			var run: Array = []
+			var mine: Array = []
 			for smp in samples:
-				# on the floor (y 0): the heel or the toe cap within 2 cm of it. (Not "near its own lowest": one
-				# in-between frame where the interpolated heel strike dips a centimetre under would set that.)
-				if smp[0] == side and smp[1] < 0.02:
-					vals.append(smp[2])
+				if smp[0] == side:
+					mine.append(smp)
+			mine.append([side, 9.0, 0.0])
+			for smp in mine:
+				if smp[1] < 0.012:
+					run.append(smp[2])
+				else:
+					if run.size() > 4:
+						contacts += 1
+						var acc := 0.0
+						for k in range(2, run.size() - 2):
+							vals.append(absf(run[k]))
+							acc += float(run[k]) * dt
+						slide = maxf(slide, absf(acc))
+					run = []
 			vals.sort()
 			var med := vals[vals.size() / 2] if vals.size() > 0 else 0.0
-			var p90 := vals[int(vals.size() * 0.9)] if vals.size() > 0 else 0.0
-			line += "  %s foot: planted %d%% of frames, slip median %.0f / p90 %.0f cm/s" % [side, int(100.0 * vals.size() / maxf(1, samples.size() / 2.0)), 100.0 * med, 100.0 * p90]
+			line += "  %s foot: %d contacts, slip median %.0f cm/s, worst slide in one contact %.1f cm" % [side, contacts, 100.0 * med, 100.0 * slide]
 	report.append(line)
 	print("saved ", nm)

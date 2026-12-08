@@ -10,7 +10,8 @@ const SIZE := 220.0
 const HALF := 110.0
 const GRID := 220                  # 1 m cells for heights and the field maps
 const CLEARING_R := 25.0           # the meadow's radius (it frays out to ~31 m)
-const PLAY_R := 46.0               # the invisible fence, deep enough to fight under the first trees
+const PLAY_R := 46.0               # the wood's inner ring: kobolds come out of the trees between the meadow and here
+const FIGHT_R := 24.0              # the hero's fence: the lit meadow, where the fight stays
 const RUIN_AT := Vector2(-2.0, -31.0)
 const START := Vector3(0.0, 0.0, 1.0)
 
@@ -283,7 +284,7 @@ func _build_environment() -> void:
 	# more sky light and distance haze in its place)
 	var full := RenderingServer.get_current_rendering_method() == "forward_plus"
 	if not full:
-		env.ambient_light_energy = 0.85
+		env.ambient_light_energy = 0.95
 	env.sdfgi_enabled = full
 	env.sdfgi_use_occlusion = true
 	env.sdfgi_cascades = 4
@@ -330,6 +331,11 @@ func _build_environment() -> void:
 	env.fog_height = 6.0
 	env.fog_height_density = 0.008
 	env.volumetric_fog_enabled = full
+	if not full:
+		# no volumetric haze on a phone: the depth fog carries the distance instead
+		env.fog_density = 0.0075
+		env.fog_light_color = Color(0.62, 0.7, 0.63)
+		env.fog_sun_scatter = 0.5
 	env.volumetric_fog_density = 0.0065
 	env.volumetric_fog_albedo = Color(0.92, 0.95, 0.9)
 	env.volumetric_fog_emission = Color(0.02, 0.03, 0.025)

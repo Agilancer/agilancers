@@ -78,6 +78,7 @@ func _run() -> void:
 	DisplayServer.window_set_size(Vector2i(int(args.get("w", "1600")), int(args.get("h", "720"))))
 	out = args.get("out", "user://review/touch")
 	DirAccess.make_dir_recursive_absolute(out)
+	load("res://scripts/hud.gd").no_tips = args.has("no_tips")
 	G = (load("res://scenes/game.tscn") as PackedScene).instantiate()
 	get_root().add_child(G)
 	while G.mode != 1:
@@ -93,7 +94,8 @@ func _run() -> void:
 	finger(0, centre(bb), false)
 	await wait(3.2)
 	check("Begin by finger starts the fight", G.mode == 2)
-	G._spawn_timer = 9999.0
+	G._phase = "hold"
+	G.player.skills.unlock_all()
 	var p = G.player
 	p.last_combat = -100.0
 	await wait(0.3)
@@ -129,10 +131,12 @@ func _run() -> void:
 	check("drag turns the camera", absf(p.cam.yaw - yaw0) > 0.4 and absf(p.cam.pitch - pitch0) > 0.05, "yaw %.2f pitch %.2f" % [p.cam.yaw - yaw0, p.cam.pitch - pitch0])
 	p.cam.pitch = pitch0
 	# a foe off to one side: the lance by thumb turns him and the camera to it
-	spawn(1, 5.0, 3.5)
+	p.face_yaw(p.cam.yaw + PI)
+	spawn(1, 5.0, 2.0)
 	await wait(0.4)
 	var foe = G.enemies[0]
 	var atk: Control = pad._slots[0]
+	var cam_yaw0: float = p.cam.yaw
 	finger(3, centre(atk), true)
 	await wait(0.08)
 	finger(3, centre(atk), false)
@@ -142,6 +146,7 @@ func _run() -> void:
 	to.y = 0
 	var facing: float = rad_to_deg(p.forward().angle_to(to.normalized()))
 	check("aim assist faces the foe", facing < 12.0, "%.1f deg off" % facing)
+	check("and leaves the camera alone (foe within 35 deg)", absf(p.cam.yaw - cam_yaw0) < 0.01, "%.3f" % (p.cam.yaw - cam_yaw0))
 	await shot("attack")
 	# the chain on offer after the combo: its gold button
 	for k in 2:
@@ -187,6 +192,13 @@ func _run() -> void:
 	for i in 15:
 		if p.skills.bar[i] == "thunder_stomp":
 			si = i
+	check("the skill is on the bar's second page", not pad._slots[si].visible)
+	finger(5, centre(pad._pager), true)
+	await process_frame
+	finger(5, centre(pad._pager), false)
+	await wait(0.15)
+	check("the pager turns the page", pad.page == 1 and pad._slots[si].visible)
+	await shot("page2")
 	finger(5, centre(pad._slots[si]), true)
 	await wait(0.06)
 	finger(5, centre(pad._slots[si]), false)
@@ -211,7 +223,11 @@ func _run() -> void:
 			if gap < 2.0:
 				ok = false
 				print("  overlap: ", vis[a].kind, vis[a].i, " ", vis[b].kind, vis[b].i, " ", gap)
-	check("17 buttons on screen, none overlapping", ok and vis.size() == 17, "%d visible" % vis.size())
+	for b in vis:
+		if b.kind == "slot" and centre(b).distance_to(centre(pad._slots[0])) > 335.0:
+			ok = false
+			print("  out of reach: slot ", b.i)
+	check("12 buttons on screen, none overlapping, all within a thumb of the lance", ok and vis.size() == 12, "%d visible" % vis.size())
 	# the book and the menu
 	finger(6, centre(pad._book), true)
 	await process_frame

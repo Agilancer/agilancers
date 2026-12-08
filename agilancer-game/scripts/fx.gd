@@ -485,6 +485,7 @@ class GuardWard extends Node3D:
 		hit = maxf(0.0, hit - delta * 4.5)
 		mat.set_shader_parameter("alpha", a)
 		mat.set_shader_parameter("hit", hit)
+		mat.set_shader_parameter("sta", clampf(p.sta / Player.STA_MAX, 0.0, 1.0))
 		var f := p.forward()
 		global_position = p.global_position + Vector3(0, 1.0, 0)
 		global_basis = Basis.looking_at(-f, Vector3.UP)
@@ -1469,6 +1470,10 @@ static func spiked_ball(r := 0.28) -> Node3D:
 	iron.albedo_color = Color(0.16, 0.15, 0.15)
 	iron.metallic = 0.85
 	iron.roughness = 0.45
+	# a mine or bomb right in front of the lens dithers away, as a kobold does, and never fills the corner of the view
+	iron.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_OBJECT_DITHER
+	iron.distance_fade_min_distance = 0.8
+	iron.distance_fade_max_distance = 3.2
 	var core := MeshInstance3D.new()
 	var s := SphereMesh.new()
 	s.radius = r
@@ -2127,7 +2132,7 @@ static func earth_wave(at: Vector3, dir: Vector3, reach: float, half_deg: float)
 
 # ---- light from above ---------------------------------------------------------------------------------------------
 
-static func rune_circle(at: Vector3, r: float, col: Color, life: float, energy := 2.5) -> void:
+static func rune_circle(at: Vector3, r: float, col: Color, life: float, energy := 2.5) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _quad(Vector2(r * 2.0, r * 2.0))
 	var m := ShaderMaterial.new()
@@ -2144,6 +2149,7 @@ static func rune_circle(at: Vector3, r: float, col: Color, life: float, energy :
 	tw.tween_interval(maxf(0.0, life - 0.5))
 	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("life", v), 1.0, 0.0, 0.3)
 	tw.tween_callback(mi.queue_free)
+	return mi
 
 
 ## A pillar of sunlight slamming down: a beam that narrows to nothing, a blinding flash, a ring and motes rising.

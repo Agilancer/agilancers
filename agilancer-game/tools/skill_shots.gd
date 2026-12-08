@@ -68,7 +68,8 @@ func _run() -> void:
 		await process_frame
 	G.hud._on_begin()
 	await wait(2.0)
-	G._spawn_timer = 9999.0
+	G._phase = "hold"
+	G.player.skills.unlock_all()
 	clear()
 	var times: Array = []
 	for t in args.get("times", "0.3,0.7,1.1").split(","):

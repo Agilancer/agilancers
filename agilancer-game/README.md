@@ -4,16 +4,34 @@ A third-person action RPG combat demo in Godot 4.7. The hero is a heavy plate La
 
 ## Run
 
-Open this folder in Godot 4.7 (Forward+) and press Play. The main scene is `scenes/game.tscn`.
+Open this folder in Godot 4.7 (Forward+) and press Play. The main scene is `scenes/game.tscn`. Add `-- --all` to start with every skill unlocked.
+
+## The run
+
+A run is ten waves of kobolds in the glade. Each wave must be cleared before the next comes.
+
+- **Waves.** Two raiders to start. Slingers join from wave 3, a chieftain leads wave 5, and the war-chief comes at wave 10; at half health he calls four more kobolds. Each wave past the first adds 10% to the kobolds' health and 6% to their damage. The fight is fenced to the lit meadow, 24 m from its centre.
+- **Rewards.** Clearing a wave restores a third of his health and all his mana, offers three skills of which you learn one, and grants three glyph points. A run starts with eight of the thirty skills. If the bar is full, the Skill Book opens so you can choose the slot the new skill replaces.
+- **Telegraphs.** Every blow is announced by a glint and a ring of steel 0.3 s before it lands, which is the perfect-block window. No more than three kobolds wind up at once. An arc at the edge of the view marks an attacker you can't see.
+- **The red ring.** A chieftain's ground slam can't be blocked; get out of the ring. Only a stun stops a chieftain's blow once it has begun.
+- **The shield arm.** Each block costs stamina (20, or 45 for a chieftain's blow) and it returns at 35 per second with the shield lowered. A perfect block costs nothing. Blocking with too little left breaks the guard.
+- **Resistance.** A kobold knocked down, stunned or launched twice within six seconds shrugs off the third for four seconds.
+- **The end.** Victory or death shows the run's time and stats, and the best run is saved.
+
+`tools/run_test.gd` has a bot play a whole run and checks these rules:
+
+```
+godot --path . --script res://tools/run_test.gd -- --out=<dir>
+```
 
 ## Phones and tablets
 
 The game plays by touch. It switches to the touch layout at the first touch (and back at the first key), and starts in it on Android and iOS.
 
 - **Left thumb.** A stick appears where the thumb lands. Push it part way to walk, to the rim to run.
-- **Right thumb.** Drag anywhere that isn't a button to turn the camera. The big button is the lance; the shield button beside it is held to block. The rest of the bar sits in two arcs round them and a column up the edge. Dragging off a held button also turns the camera.
-- **Chains.** When a skill offers a chain, a gold button appears at the bottom; tap it before its rim burns down.
-- **Aim assist.** A blow goes at the foe he is nearly facing, and the camera turns with it. Ground-aimed skills land on that foe.
+- **Right thumb.** Drag anywhere that isn't a button to turn the camera. The big button is the lance; the shield button beside it is held to block; the evade sits between them. Six more skills sit on an arc within a thumb's reach, with a pager at its foot for the rest of the bar; the pager lights when a skill on the other page is ready. Every button carries its skill's name. Dragging off a held button also turns the camera.
+- **Chains.** When a skill offers a chain, a gold button appears straight above the lance; tap it before its rim burns down.
+- **Aim assist.** He turns to the foe he is nearly facing and the blow goes at it. The camera stays put unless that foe is more than 35° off to one side, and then eases at most 25° toward it. Ground-aimed skills land on that foe.
 - **Book and menu.** Two buttons at the top left. In the skill book, drag skills onto the bar; drag one back up to clear its slot. Android's back button closes the book or toggles the menu.
 
 On a phone the whole interface is drawn up to 1.35x larger, the world is cheaper (a third of the grass blades, two shadow splits, the 3D picture at 75% scale), and the Mobile renderer is used.
@@ -34,7 +52,7 @@ godot --path . --script res://tools/touch_test.gd -- --touch --out=<dir>
 
 ## The Lancer's animation
 
-His moves are authored in Blender on the armour's own skeleton, at game scale, as whole-body clips:
+All 36 of his moves are authored in Blender on the armour's own skeleton, at game scale, as whole-body clips. That covers locomotion armed and stowed, the guard and its steps, every skill's move, the hit reaction, the fall, and the draw and stow:
 
 - **Source.** `tools/blender/lancer_anims.py` holds the rig, the IK, the clearance solver and the bake. `tools/blender/lancer_moves.py` holds every move.
 - **Clearance.** The lance and the board are checked on every frame and never pass through the plate. The lance keeps at least 6 cm of air from the board.
@@ -70,7 +88,7 @@ godot --headless --path . --script res://tools/build_library.gd
 
 ### Review
 
-`tools/anim_review.gd` renders a contact sheet per movement state, from five views, and measures planted-foot slip:
+`tools/anim_review.gd` renders a contact sheet per movement state, from five views, and measures planted-foot slip (the median speed of the sole over the ground through each contact, and the furthest it slides in any one contact):
 
 ```
 godot --path . --script res://tools/anim_review.gd -- --out=<dir>

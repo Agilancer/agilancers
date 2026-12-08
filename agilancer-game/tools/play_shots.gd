@@ -62,6 +62,7 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	var H = load("res://scripts/hud.gd")
 	H.no_capture = true
+	H.no_tips = true
 	var scene: PackedScene = load("res://scenes/game.tscn")
 	G = scene.instantiate()
 	get_root().add_child(G)
@@ -76,7 +77,8 @@ func _run() -> void:
 		return
 	G.hud._on_begin()
 	await wait(3.0)
-	G._spawn_timer = 9999.0
+	G._phase = "hold"
+	G.player.skills.unlock_all()
 	await shot("start")
 	spawn(5, 7.0, true)
 	await wait(1.4)

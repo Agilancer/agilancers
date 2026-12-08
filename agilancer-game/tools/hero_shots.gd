@@ -49,7 +49,7 @@ func _run() -> void:
 	var HB = load("res://scripts/hero_body.gd")
 	var hero: Node3D = HB.new()
 	root.add_child(hero)
-	hero.setup(int(args.get("armor", "1")))
+	hero.setup(int(args.get("armor", "1")), args.get("lance", ""), args.get("shield", ""))
 	var cam := Camera3D.new()
 	cam.fov = 40
 	root.add_child(cam)

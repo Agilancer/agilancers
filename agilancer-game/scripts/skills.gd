@@ -9,10 +9,19 @@ extends Node
 
 var player: Player
 var cd := {}                  # id -> game time it is ready again
-var bar: Array = ["combo", "stand_fast", "leash", "shield_barrage", "spring_attack", "wallop", "onslaught",
+## A run begins with these eight; the rest are won two at a time as waves are cleared (Game.offer_rewards).
+const START := ["combo", "stand_fast", "shield_counter", "shield_bash", "spring_attack", "wallop", "leash", "backstep"]
+const START_BAR := ["combo", "stand_fast", "leash", "shield_bash", "spring_attack", "wallop", "backstep",
+	"", "", "", "", "", "", "", ""]
+const FULL_BAR := ["combo", "stand_fast", "leash", "shield_barrage", "spring_attack", "wallop", "onslaught",
 	"spinning_hammers", "consecration", "thunder_stomp", "super_leap", "chained_leash", "spiked_bombs", "backstep", "charging_lunge"]
+const CHAIN_WINDOW := 1.3     # seconds a chain stays on offer
+
+var bar: Array = START_BAR.duplicate()
+var unlocked := {}            # skill id -> true
 var glyphs := {}              # glyph id -> true
-var glyph_points := 18
+var glyph_points := 0
+var _streak := 0              # chains taken in a row
 var buffs := {}               # buff id -> until
 var chain_id := ""            # the skill Space would fire now
 var chain_until := 0.0
@@ -132,6 +141,61 @@ const CHAINS := {"combo": "spring_attack", "shield_barrage": "spring_attack", "s
 
 func _ready() -> void:
 	set_process(true)
+	reset_run()
+
+
+## A new run: the starting eight, an empty rest of the bar, no glyphs.
+func reset_run() -> void:
+	unlocked.clear()
+	for id in START:
+		unlocked[id] = true
+	bar = START_BAR.duplicate()
+	glyphs.clear()
+	glyph_points = 0
+	chain_id = ""
+	_streak = 0
+	hammers_up = false
+	reset_cooldowns()
+	if OS.get_cmdline_user_args().has("--all"):
+		unlock_all()
+
+
+## Everything at once (tests and the photo harness: --all).
+func unlock_all() -> void:
+	for id in ORDER:
+		unlocked[id] = true
+	bar = FULL_BAR.duplicate()
+	glyph_points = 18
+
+
+## Wins a skill: his from now on, and onto the first empty slot of the bar if there is one. False if the bar is full
+## (the book then has to be opened to swap it in).
+func unlock(id: String) -> bool:
+	unlocked[id] = true
+	if bar.has(id):
+		return true
+	for i in bar.size():
+		if bar[i] == "":
+			bar[i] = id
+			return true
+	return false
+
+
+func locked_skills() -> Array:
+	var out: Array = []
+	for id in ORDER:
+		if not unlocked.has(id):
+			out.append(id)
+	return out
+
+
+## Cuts short whatever skill is running (he has been knocked reeling, or is dead).
+func interrupt() -> void:
+	_tok += 1
+	_buffer = ""
+	chain_id = ""
+	player.stop_lunge()
+	player.charging = false
 
 
 func now() -> float:
@@ -191,7 +255,7 @@ func usable(id: String) -> bool:
 
 
 func request(id: String, chained := false) -> void:
-	if id == "" or player.dead:
+	if id == "" or player.dead or not unlocked.has(id):
 		return
 	if id == chain_id and now() < chain_until:
 		chained = true
@@ -225,6 +289,10 @@ func request(id: String, chained := false) -> void:
 		cd[id] = now() + cdl * (0.5 if has_buff("rush") and g("rush_cd") else 1.0)
 	chain_id = ""
 	_speed = 1.3 if chained else 1.0
+	_streak = _streak + 1 if chained else 0
+	if chained:
+		Game.inst.count("chains")
+		Game.inst.best("chain", _streak)
 	Hud.inst.flash_slot(id, true)
 	call("s_" + id)
 
@@ -259,10 +327,11 @@ func _wait(sec: float) -> void:
 
 
 func _offer_chain(from_id: String) -> void:
-	if CHAINS.has(from_id):
+	if CHAINS.has(from_id) and unlocked.has(CHAINS[from_id]):
 		chain_id = CHAINS[from_id]
-		chain_until = now() + 2.2
+		chain_until = now() + CHAIN_WINDOW
 		Hud.inst.offer_chain(chain_id)
+		Hud.inst.tip("chain", Hud.inst.words("Space chains into the skill shown, faster and for half the mana", "Tap the gold button to chain into the next skill"))
 
 
 func on_blocked() -> void:
@@ -1114,20 +1183,20 @@ const MOVES := {
 	"shield_bash": ["l_shield_bash", "block", 0.0, -1.0],
 	"wallop": ["l_wallop", "attack4", 0.0, -1.0],
 	"backstep": ["l_backstep", "jump2", 0.0, 0.7],
-	"shout": ["u_standing_taunt_battlecry", "", 0.25, 1.9],
+	"shout": ["l_shout", "u_standing_taunt_battlecry", 0.25, 1.9],
 	"throw": ["l_throw", "cast2", 0.0, -1.0],
 	"chains": ["l_chains", "power_up", 0.2, 1.4],
 	"lunge": ["l_lunge", "attack2", 0.05, 0.75],
 	"leap_slam": ["l_leap_slam", "attack", 0.0, -1.0],
 	"spring": ["l_spring", "attack2", 0.0, 0.75],
 	"comet": ["u_standing_melee_run_jump_attack", "", 0.6, 3.2],
-	"crouch_place": ["crouch", "", 0.0, -1.0],
-	"cast_up": ["power_up", "", 0.3, 1.6],
-	"plant": ["u_standing_melee_attack_downward", "", 0.3, 1.8],
-	"stomp": ["u_standing_melee_attack_kick_ver_2", "", 0.0, 1.2],
-	"earth": ["u_standing_melee_attack_downward", "", 0.2, 1.8],
-	"spin": ["u_standing_melee_attack_360_high", "", 0.4, 2.6],
-	"nova": ["power_up", "", 0.6, 2.0],
+	"crouch_place": ["l_place", "crouch", 0.0, -1.0],
+	"cast_up": ["l_cast", "power_up", 0.3, 1.6],
+	"plant": ["l_plant", "u_standing_melee_attack_downward", 0.3, 1.8],
+	"stomp": ["l_stomp", "u_standing_melee_attack_kick_ver_2", 0.0, 1.2],
+	"earth": ["l_earth", "u_standing_melee_attack_downward", 0.2, 1.8],
+	"spin": ["l_spin", "u_standing_melee_attack_360_high", 0.4, 2.6],
+	"nova": ["l_nova", "power_up", 0.6, 2.0],
 }
 
 
