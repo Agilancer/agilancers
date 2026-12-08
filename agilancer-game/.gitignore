@@ -1,0 +1,9 @@
+# Godot's import cache and editor state
+.godot/
+# local Claude Code settings
+.claude/
+# raw Mixamo downloads (not redistributed; the game uses the built assets/anims/lancer_lib.res)
+assets/anims/mixamo/
+assets/anims/mixamo2/
+# Blender backups
+*.blend1
