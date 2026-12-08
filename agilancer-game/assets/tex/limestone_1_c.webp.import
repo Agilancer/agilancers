@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bpia636c33o04"
 path.s3tc="res://.godot/imported/limestone_1_c.webp-fa6033ed31ee3329b0ea02947a00ed5d.s3tc.ctex"
+path.etc2="res://.godot/imported/limestone_1_c.webp-fa6033ed31ee3329b0ea02947a00ed5d.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/limestone_1_c.webp"
-dest_files=["res://.godot/imported/limestone_1_c.webp-fa6033ed31ee3329b0ea02947a00ed5d.s3tc.ctex"]
+dest_files=["res://.godot/imported/limestone_1_c.webp-fa6033ed31ee3329b0ea02947a00ed5d.s3tc.ctex", "res://.godot/imported/limestone_1_c.webp-fa6033ed31ee3329b0ea02947a00ed5d.etc2.ctex"]
 
 [params]
 

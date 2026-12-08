@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cj0jlxupjlgvy"
 path.s3tc="res://.godot/imported/ph_granite_c.webp-a38dcc37a4372f9de303e399b0f27491.s3tc.ctex"
+path.etc2="res://.godot/imported/ph_granite_c.webp-a38dcc37a4372f9de303e399b0f27491.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/ph_granite_c.webp"
-dest_files=["res://.godot/imported/ph_granite_c.webp-a38dcc37a4372f9de303e399b0f27491.s3tc.ctex"]
+dest_files=["res://.godot/imported/ph_granite_c.webp-a38dcc37a4372f9de303e399b0f27491.s3tc.ctex", "res://.godot/imported/ph_granite_c.webp-a38dcc37a4372f9de303e399b0f27491.etc2.ctex"]
 
 [params]
 

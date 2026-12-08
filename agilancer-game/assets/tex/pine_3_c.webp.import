@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cyvte62qlrsd0"
 path.s3tc="res://.godot/imported/pine_3_c.webp-3f195380ac6fa219904290b8f9fe02bc.s3tc.ctex"
+path.etc2="res://.godot/imported/pine_3_c.webp-3f195380ac6fa219904290b8f9fe02bc.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/pine_3_c.webp"
-dest_files=["res://.godot/imported/pine_3_c.webp-3f195380ac6fa219904290b8f9fe02bc.s3tc.ctex"]
+dest_files=["res://.godot/imported/pine_3_c.webp-3f195380ac6fa219904290b8f9fe02bc.s3tc.ctex", "res://.godot/imported/pine_3_c.webp-3f195380ac6fa219904290b8f9fe02bc.etc2.ctex"]
 
 [params]
 

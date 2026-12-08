@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bnpccddnm6og8"
 path.s3tc="res://.godot/imported/leaves_4_d.webp-76b9182607d90f536684f17c046bc096.s3tc.ctex"
+path.etc2="res://.godot/imported/leaves_4_d.webp-76b9182607d90f536684f17c046bc096.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/leaves_4_d.webp"
-dest_files=["res://.godot/imported/leaves_4_d.webp-76b9182607d90f536684f17c046bc096.s3tc.ctex"]
+dest_files=["res://.godot/imported/leaves_4_d.webp-76b9182607d90f536684f17c046bc096.s3tc.ctex", "res://.godot/imported/leaves_4_d.webp-76b9182607d90f536684f17c046bc096.etc2.ctex"]
 
 [params]
 

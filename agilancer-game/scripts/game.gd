@@ -4,6 +4,9 @@ class_name Game
 extends Node3D
 
 static var inst: Game
+## A phone or tablet (or --lite): the cheaper world (see World: grass, shadows) and a 3D picture drawn at three
+## quarters of the screen's pixels.
+static var lite := false
 
 enum Mode { LOADING, TITLE, PLAY, DEAD }
 
@@ -29,10 +32,16 @@ const SLOT_KEYS := ["LMB", "RMB", "MMB", "Q", "E", "R", "F", "1", "2", "3", "4",
 
 func _init() -> void:
 	inst = self
+	lite = TouchPad.on_phone() or OS.get_cmdline_user_args().has("--lite")
 
 
 func _ready() -> void:
 	_setup_input()
+	if lite:
+		var vp := get_viewport()
+		vp.scaling_3d_scale = 0.75
+		vp.use_taa = false
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	Sfx.ensure(self)
 	hud = Hud.new()
 	add_child(hud)

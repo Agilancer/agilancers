@@ -69,6 +69,24 @@ var _dead_sub: Label
 var _hint: PanelContainer
 var _chips: ChipRow
 var _tgt_dead_t := 0.0
+var pad: TouchPad               # the touch controls (scripts/touch.gd)
+var _bar: Control
+var _plate: Panel
+var _vitals: Control            # where health and mana sit on a touch screen: top left
+var _help: Label
+var _title_help: Label
+var _book_panel: Control
+var _book_tip: Label
+var _book_close: Button
+
+const TITLE_KEYS := "WASD move   ·   Mouse aim   ·   LMB lance   ·   RMB hold the shield   ·   Space chain   ·   K skill book   ·   Esc menu"
+const TITLE_TOUCH := "Left thumb moves   ·   Drag to aim   ·   Big button: the lance   ·   Hold the shield to block   ·   Gold button: chain"
+const BOOK_KEYS := "Drag a skill onto your bar. Drag between slots to swap; right-click a slot to clear it."
+const BOOK_TOUCH := "Drag a skill onto the bar below. Drag between slots to swap; drag one back up here to clear it."
+var _bar_w := 0.0
+
+const HELP_KEYS := "WASD  move          Mouse  aim and turn          Wheel  zoom\nLMB  lance combo          RMB  hold the tower shield\nSpace  chain into the skill shown          K / Tab  skill book\nQ E R F · 1-5 · Z X C · MMB  the rest of your bar"
+const HELP_TOUCH := "Left thumb  move (push a little to walk)\nDrag anywhere else  aim and turn\nBig button  lance combo          Shield  hold to block\nThe gold button that appears  chain into the next skill"
 
 const ARMOR_NAMES := ["Gilded Vanguard", "Warden's Plate", "Ashen Bulwark", "Sable Oathkeeper"]
 
@@ -404,6 +422,8 @@ func _ready() -> void:
 	veil.color = Color(0, 0, 0, 0)
 	_full(veil)
 	ui.add_child(veil)
+	apply_touch(TouchPad.active)
+	get_viewport().size_changed.connect(func() -> void: apply_touch(TouchPad.active))
 
 
 func _full(c: Control) -> Control:
@@ -685,7 +705,8 @@ func _build_title() -> void:
 	var q := _button("Quit", func() -> void: get_tree().quit(), 20)
 	q.custom_minimum_size = Vector2(520, 44)
 	col.add_child(q)
-	var help := _label("WASD move   ·   Mouse aim   ·   LMB lance   ·   RMB hold the shield   ·   Space chain   ·   K skill book   ·   Esc menu", 16, Color(0.72, 0.66, 0.55), font_body())
+	var help := _label(TITLE_KEYS, 16, Color(0.72, 0.66, 0.55), font_body())
+	_title_help = help
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	help.position = Vector2(-800, -56)
@@ -758,12 +779,15 @@ func _build_play() -> void:
 	bar.size = Vector2(width, 120)
 	bar.position = Vector2(-width * 0.5, -132)
 	play.add_child(bar)
+	_bar = bar
+	_bar_w = width
 	var plate := Panel.new()
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.position = Vector2(-14, 26)
 	plate.size = Vector2(width + 28, SLOT + 26)
 	plate.add_theme_stylebox_override("panel", _sb(Color(0.02, 0.018, 0.015, 0.62), Color(0.72, 0.56, 0.32, 0.35), 1, Vector2.ZERO))
 	bar.add_child(plate)
+	_plate = plate
 	var half := (width - 16.0) * 0.5
 	hp_bar = Bar.new()
 	hp_bar.col = Color(0.78, 0.12, 0.08)
@@ -863,6 +887,73 @@ func _build_play() -> void:
 	_chips.size = Vector2(520, 24)
 	_tgt_box.add_child(_chips)
 	_tgt_state.visible = false
+	_vitals = Control.new()
+	_vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	play.add_child(_vitals)
+	pad = TouchPad.new()
+	pad.hud = self
+	play.add_child(pad)
+
+
+## Arranges the fighting HUD for fingers or for keys. On a touch screen the bar's slots become the round buttons
+## under the right thumb (the bar itself shows only with the skill book, to drag skills onto), health and mana move
+## to the top left out of the thumbs' way, and the key hints go.
+func apply_touch(on: bool) -> void:
+	if _bar == null:
+		return
+	var to: Control = _vitals if on else _bar
+	for c in [hp_bar, mp_bar, _buffs]:
+		if c.get_parent() != to:
+			c.reparent(to, false)
+	if on:
+		var m: Array[float] = pad.safe()
+		var x: float = 36.0 + m[0]
+		var y: float = 30.0 + m[1]
+		# as wide as the room left of the target's bar (top centre) allows
+		var w := clampf(ui.size.x * 0.5 - 260.0 - x - 30.0, 260.0, 440.0)
+		hp_bar.position = Vector2(x, y)
+		hp_bar.size = Vector2(w, 20)
+		mp_bar.position = Vector2(x, y + 32)
+		mp_bar.size = Vector2(w, 16)
+		_buffs.position = Vector2(x, y + 62)
+		# an anchored label: its place is its offsets from the top right corner (clear of the buttons up the edge)
+		_kills.offset_left = -540.0 - m[2]
+		_kills.offset_right = -140.0 - m[2]
+		_kills.offset_top = 26.0 + m[1]
+		_kills.offset_bottom = 86.0 + m[1]
+	else:
+		var half := (_bar_w - 16.0) * 0.5
+		hp_bar.position = Vector2(0, 2)
+		hp_bar.size = Vector2(half, 16)
+		mp_bar.position = Vector2(half + 16, 2)
+		mp_bar.size = Vector2(half, 16)
+		_buffs.position = Vector2(0, -48)
+		_kills.offset_left = -430.0
+		_kills.offset_right = -30.0
+		_kills.offset_top = 26.0
+		_kills.offset_bottom = 86.0
+	_hint.visible = not on
+	_chain.visible = not on
+	if _help:
+		_help.text = HELP_TOUCH if on else HELP_KEYS
+	if _title_help:
+		_title_help.text = TITLE_TOUCH if on else TITLE_KEYS
+	if _book_panel:
+		_book_tip.text = BOOK_TOUCH if on else BOOK_KEYS
+		_book_close.text = "Close" if on else "Close  ·  K"
+		# a phone's screen is shorter than the book: it is drawn smaller there, above the bar it fills
+		var room := ui.size.y - 46.0 - 150.0
+		var k := clampf(room / 760.0, 0.6, 1.0) if on else 1.0
+		_book_panel.pivot_offset = Vector2(640, 0)
+		_book_panel.scale = Vector2(k, k)
+	_bar_vis()
+
+
+func _bar_vis() -> void:
+	var show := not TouchPad.active or book_open
+	_plate.visible = show
+	for s in slots:
+		s.visible = show
 
 
 func show_play() -> void:
@@ -962,6 +1053,11 @@ func _update_mouse() -> void:
 	var want := Input.MOUSE_MODE_VISIBLE
 	if no_capture:
 		return
+	if TouchPad.active:
+		# fingers: nothing to capture, and the menus want the pointer
+		if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
 	if Game.inst.mode == Game.Mode.PLAY and not book_open and not menu_open and not Input.is_action_pressed("free_mouse") \
 			and DisplayServer.window_is_focused():
 		want = Input.MOUSE_MODE_CAPTURED
@@ -1052,6 +1148,7 @@ func set_book(open: bool) -> void:
 	for s in slots:
 		s.mouse_filter = Control.MOUSE_FILTER_STOP if open else Control.MOUSE_FILTER_IGNORE
 	_pause(open)
+	_bar_vis()
 	Sfx.play("ui_open" if open else "ui_close", -10.0)
 	if open:
 		_select(_sel if _sel != "" else "combo")
@@ -1082,6 +1179,7 @@ func _build_book() -> void:
 	panel.position = Vector2(-640, 46)
 	panel.size = Vector2(1280, 760)
 	book.add_child(panel)
+	_book_panel = panel
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 30)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1091,7 +1189,8 @@ func _build_book() -> void:
 	left.add_theme_constant_override("separation", 8)
 	hb.add_child(left)
 	left.add_child(_label("SKILL  BOOK", 34, GOLD, spaced(font_title(), 4)))
-	left.add_child(_label("Drag a skill onto your bar. Drag between slots to swap; right-click a slot to clear it.", 17, DIM, font_body()))
+	_book_tip = _label(BOOK_KEYS, 17, DIM, font_body())
+	left.add_child(_book_tip)
 	var sep := HSeparator.new()
 	left.add_child(sep)
 	var grid := GridContainer.new()
@@ -1126,6 +1225,7 @@ func _build_book() -> void:
 	_det_meta = _label("", 17, DIM, font_body())
 	hv.add_child(_det_meta)
 	var close := _button("Close  ·  K", func() -> void: set_book(false), 17)
+	_book_close = close
 	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	head.add_child(close)
@@ -1176,7 +1276,7 @@ func _select(id: String) -> void:
 			from.append(Skills.DEFS[k].name)
 	var ch := ""
 	if into != "":
-		ch = "Space after it:  " + Skills.DEFS[into].name + "  (half mana)"
+		ch = ("Chain after it:  " if TouchPad.active else "Space after it:  ") + Skills.DEFS[into].name + "  (half mana)"
 	if not from.is_empty():
 		ch += ("\n" if ch != "" else "") + "Chained from:  " + ", ".join(from)
 	_det_chain.text = ch
@@ -1285,9 +1385,10 @@ func _build_menu() -> void:
 		b.custom_minimum_size = Vector2(0, 50)
 		col.add_child(b)
 	col.add_child(HSeparator.new())
-	var c := _label("WASD  move          Mouse  aim and turn          Wheel  zoom\nLMB  lance combo          RMB  hold the tower shield\nSpace  chain into the skill shown          K / Tab  skill book\nQ E R F · 1-5 · Z X C · MMB  the rest of your bar", 16, DIM, font_body())
+	var c := _label(HELP_TOUCH if TouchPad.active else HELP_KEYS, 16, DIM, font_body())
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(c)
+	_help = c
 
 
 func _build_dead() -> void:
@@ -1456,6 +1557,8 @@ class SlotBox extends Control:
 		if flash > 0.0:
 			var fc := Color(1.0, 0.9, 0.6, flash * 0.6) if flash_ok else Color(1.0, 0.2, 0.1, flash * 0.5)
 			draw_rect(r, fc)
+		if TouchPad.active:
+			return
 		# the key, on a small dark badge with a gold edge in the bottom-left corner
 		var f := Hud.font_title()
 		var fs := 12

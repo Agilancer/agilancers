@@ -1,0 +1,506 @@
+## Touch controls for phones and tablets. The left thumb moves him with a stick that appears where it lands; the right
+## thumb turns the camera by dragging anywhere that is not a button, and works a cluster of round buttons at the
+## bottom right: the lance (the bar's first slot) under the thumb, the tower shield (the hold skill) beside it, the
+## rest of the bar in two arcs round them and a short column up the edge, and the chain when one is on offer. Dragging
+## off a button that is held turns the camera too, so he can be steered behind a raised shield with one thumb.
+##
+## The buttons press the same input actions the keys do (slot_0..14, chain, move_*), so nothing else in the game
+## knows which is in use. It turns itself on at the first touch (or at once on a phone, or with --touch, which also
+## lets the mouse stand in for a finger) and off again at the first key.
+class_name TouchPad
+extends Control
+
+static var active := false
+static var inst: TouchPad
+
+const LOOK := 0.0042            # radians of camera turn per pixel dragged
+const STICK_R := 120.0          # how far the knob travels
+const DEAD := 0.12
+const GOLD := Color(0.86, 0.68, 0.38)
+
+var hud: Hud
+var forced := false
+var btns: Array = []            # every Btn
+var _slots: Array = []          # the fifteen, by slot
+var _chain: Btn
+var _book: Btn
+var _menu: Btn
+var _stick_id := -1
+var _stick_o := Vector2.ZERO    # where the stick's base sits while held
+var _stick_v := Vector2.ZERO    # -1..1, y down
+var _look_id := -1
+var _held := {}                 # touch index -> Btn
+var _dragged := {}              # touch index -> pixels it has moved while on a button
+var _mouse_ev := {}             # action -> its mouse events, put aside while touch is on
+var _bar_key := ""
+var _size_key := Vector2.ZERO
+var _idle := 0.0
+
+
+func _init() -> void:
+	inst = self
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for i in 15:
+		var b := Btn.new()
+		b.kind = "slot"
+		b.i = i
+		add_child(b)
+		_slots.append(b)
+		btns.append(b)
+	_chain = _make("chain")
+	_book = _make("book")
+	_menu = _make("menu")
+	var args := OS.get_cmdline_user_args() + OS.get_cmdline_args()
+	forced = args.has("--touch")
+	if forced:
+		Input.emulate_touch_from_mouse = true
+	set_active(forced or on_phone())
+
+
+func _make(kind: String) -> Btn:
+	var b := Btn.new()
+	b.kind = kind
+	add_child(b)
+	btns.append(b)
+	return b
+
+
+## How much larger the whole interface is drawn under a thumb: 1.35 on a phone (about 65 mm of screen height), down
+## to 1 on a tablet (120 mm and up) and on a desktop; --ui-scale=<n> sets it by hand.
+static func ui_scale() -> float:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--ui-scale="):
+			return clampf(float(a.trim_prefix("--ui-scale=")), 0.8, 1.6)
+	if not on_phone():
+		return 1.0
+	var dpi := float(DisplayServer.screen_get_dpi())
+	var h := float(mini(DisplayServer.window_get_size().x, DisplayServer.window_get_size().y))
+	if dpi < 60.0 or h <= 0.0:
+		return 1.25
+	var mm := h / dpi * 25.4
+	return lerpf(1.35, 1.0, clampf((mm - 65.0) / 55.0, 0.0, 1.0))
+
+
+static func on_phone() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+
+## Turns the touch layout on or off: the buttons, the HUD's arrangement, and the mouse buttons' hold on the first
+## three slots (a finger is also a left click, which must not swing the lance wherever the screen is touched).
+func set_active(on: bool) -> void:
+	active = on
+	visible = on
+	# a phone is held close but is small: everything on the screen is drawn larger there
+	get_tree().root.content_scale_factor = ui_scale() if on else 1.0
+	for k in 3:
+		var act := "slot_%d" % k
+		if not InputMap.has_action(act):
+			continue
+		if on:
+			var kept: Array = []
+			for ev in InputMap.action_get_events(act):
+				if ev is InputEventMouseButton:
+					kept.append(ev)
+					InputMap.action_erase_event(act, ev)
+			if not kept.is_empty():
+				_mouse_ev[act] = kept
+			Input.action_release(act)
+		elif _mouse_ev.has(act):
+			for ev in _mouse_ev[act]:
+				InputMap.action_add_event(act, ev)
+			_mouse_ev.erase(act)
+	if not on:
+		_release_all()
+	if hud:
+		hud.apply_touch(on)
+	_bar_key = ""
+
+
+## The screen's unsafe margins (notch, rounded corners, gesture bar) in canvas units: left, top, right, bottom.
+func safe() -> Array[float]:
+	var out: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	if not on_phone():
+		return out
+	var win := Vector2(DisplayServer.window_get_size())
+	var sa := DisplayServer.get_display_safe_area()
+	if win.x <= 0.0 or win.y <= 0.0 or sa.size.x <= 0 or sa.size.y <= 0:
+		return out
+	var k := size / win
+	out[0] = maxf(0.0, sa.position.x) * k.x
+	out[1] = maxf(0.0, sa.position.y) * k.y
+	out[2] = maxf(0.0, win.x - sa.end.x) * k.x
+	out[3] = maxf(0.0, win.y - sa.end.y) * k.y
+	return out
+
+
+func _playing() -> bool:
+	var g := Game.inst
+	return g != null and g.mode == Game.Mode.PLAY and g.player != null and g.player.controls \
+			and not hud.book_open and not hud.menu_open
+
+
+# ---- where everything sits --------------------------------------------------------------------------------------------
+
+func _put(b: Btn, c: Vector2, d: float) -> void:
+	b.size = Vector2(d, d)
+	b.position = c - b.size * 0.5
+	b.visible = true
+
+
+func _polar(c: Vector2, r: float, deg: float) -> Vector2:
+	var a := deg_to_rad(deg)
+	return c + Vector2(cos(a), -sin(a)) * r
+
+
+func _place() -> void:
+	var m := safe()
+	var W: float = size.x - float(m[2])
+	var H: float = size.y - float(m[3])
+	var bar: Array = Game.inst.player.skills.bar if Game.inst and Game.inst.player else []
+	var c := Vector2(W - 175.0, H - 200.0)
+	# the lance under the thumb, the shield (whichever skill is held) beside it
+	var guard := -1
+	for i in bar.size():
+		if i > 0 and bar[i] != "" and Skills.DEFS[bar[i]].get("hold", false):
+			guard = i
+			break
+	for b in _slots:
+		b.visible = false
+	var rest: Array = []
+	for i in bar.size():
+		if i == 0:
+			_put(_slots[0], c, 196.0)
+		elif i == guard:
+			_put(_slots[i], c + Vector2(-282.0, 84.0), 148.0)
+		elif bar[i] != "":
+			rest.append(i)
+	# then the bar in its order: four close round the lance, six in the arc beyond, three up the edge
+	var spots: Array = []
+	for k in 4:
+		spots.append([_polar(c, 256.0, 90.0 + 26.5 * k), 110.0])
+	for k in 6:
+		spots.append([_polar(c, 408.0, 91.0 + 15.2 * k), 102.0])
+	for k in 3:
+		spots.append([Vector2(W - 64.0, c.y - 322.0 - 100.0 * k), 90.0])
+	for k in mini(rest.size(), spots.size()):
+		_put(_slots[rest[k]], spots[k][0], spots[k][1])
+	_put(_chain, c + Vector2(-452.0, 96.0), 128.0)
+	# the book and the pause menu: top left under his health, out of both thumbs' way
+	_put(_menu, Vector2(m[0] + 74.0, m[1] + 178.0), 76.0)
+	_put(_book, Vector2(m[0] + 166.0, m[1] + 178.0), 76.0)
+	queue_redraw()
+
+
+func stick_rest() -> Vector2:
+	var m := safe()
+	return Vector2(m[0] + 250.0, size.y - m[3] - 250.0)
+
+
+# ---- the frame --------------------------------------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if not active:
+		return
+	# the buttons give way to the book (whose bar they stand for) and to the menu
+	visible = hud != null and not hud.book_open and not hud.menu_open
+	var bar: Array = Game.inst.player.skills.bar if Game.inst and Game.inst.player else []
+	var key := ",".join(bar)
+	if key != _bar_key or size != _size_key:
+		_bar_key = key
+		_size_key = size
+		_place()
+	var sk: Skills = Game.inst.player.skills if Game.inst and Game.inst.player else null
+	_chain.offer = sk != null and sk.chain_id != "" and sk.now() < sk.chain_until
+	if not _playing() and (_stick_id >= 0 or _look_id >= 0 or not _held.is_empty()):
+		_release_all()
+	_idle = 0.0 if _stick_id >= 0 else _idle + delta
+	queue_redraw()
+
+
+func _draw() -> void:
+	# the stick: a ring where the thumb landed (or where it waits), the knob riding inside it
+	var held := _stick_id >= 0
+	var o := _stick_o if held else stick_rest()
+	var a := 0.75 if held else 0.5
+	draw_circle(o, STICK_R + 26.0, Color(0.02, 0.018, 0.015, 0.3), true, -1.0, true)
+	draw_arc(o, STICK_R + 26.0, 0.0, TAU, 64, Color(GOLD, 0.55 * a), 2.0, true)
+	for k in 4:
+		var d := Vector2.RIGHT.rotated(k * PI * 0.5)
+		var p := o + d * (STICK_R + 8.0)
+		var n := Vector2(-d.y, d.x)
+		draw_colored_polygon(PackedVector2Array([p + d * 11.0, p + n * 8.0, p - n * 8.0]), Color(GOLD, 0.6 * a))
+	var k := o + _stick_v * STICK_R
+	draw_circle(k, 58.0, Color(0.05, 0.04, 0.03, 0.62 * a / 0.75), true, -1.0, true)
+	draw_circle(k, 44.0, Color(0.3, 0.24, 0.15, 0.5 * a / 0.75), true, -1.0, true)
+	draw_arc(k, 58.0, 0.0, TAU, 48, Color(GOLD, 0.95 * a), 2.5, true)
+
+
+# ---- fingers ----------------------------------------------------------------------------------------------------------
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch and not active:
+		set_active(true)
+	elif e is InputEventKey and e.pressed and active and not forced and not on_phone():
+		set_active(false)
+	if not active:
+		return
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			if _playing():
+				_down(e.index, e.position)
+		else:
+			_up(e.index)
+	elif e is InputEventScreenDrag:
+		_drag(e.index, e.position, e.relative)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_release_all()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		# Android's back: out of the book, else the pause menu and back out of it
+		if hud and Game.inst and Game.inst.mode == Game.Mode.PLAY:
+			_release_all()
+			if hud.book_open:
+				hud.set_book(false)
+			else:
+				hud.set_menu(not hud.menu_open)
+	elif what == NOTIFICATION_APPLICATION_PAUSED:
+		# the app sent to the background mid-fight: he does not stand there being clubbed
+		_release_all()
+		if hud and Game.inst and Game.inst.mode == Game.Mode.PLAY and not hud.menu_open and not hud.book_open:
+			hud.set_menu(true)
+
+
+func _hit(at: Vector2) -> Btn:
+	var best: Btn = null
+	var best_d := INF
+	for b in btns:
+		if not b.visible or (b.kind == "chain" and not b.offer):
+			continue
+		var c: Vector2 = b.position + b.size * 0.5
+		var d: float = at.distance_to(c) / (float(b.size.x) * 0.5 + 10.0)
+		if d <= 1.0 and d < best_d:
+			best_d = d
+			best = b
+	return best
+
+
+func _down(idx: int, at: Vector2) -> void:
+	var b := _hit(at)
+	if b != null:
+		_held[idx] = b
+		_dragged[idx] = 0.0
+		b.down = true
+		b.pop = 1.0
+		match b.kind:
+			"slot":
+				Input.action_press("slot_%d" % b.i)
+			"chain":
+				Input.action_press("chain")
+			"book":
+				_release_all()
+				hud.set_book(true)
+			"menu":
+				_release_all()
+				hud.set_menu(true)
+		return
+	if _stick_id < 0 and at.x < size.x * 0.42 and at.y > size.y * 0.2:
+		_stick_id = idx
+		var m := safe()
+		_stick_o = Vector2(clampf(at.x, m[0] + STICK_R + 40.0, size.x), clampf(at.y, 0.0, size.y - m[3] - STICK_R - 40.0))
+		_stick(at)
+		return
+	if _look_id < 0:
+		_look_id = idx
+
+
+func _drag(idx: int, at: Vector2, rel: Vector2) -> void:
+	if idx == _stick_id:
+		_stick(at)
+	elif idx == _look_id:
+		_look(rel)
+	elif _held.has(idx):
+		_dragged[idx] += rel.length()
+		if _dragged[idx] > 16.0:
+			_look(rel)
+
+
+func _up(idx: int) -> void:
+	if idx == _stick_id:
+		_stick_id = -1
+		_stick_v = Vector2.ZERO
+		_moves()
+	elif idx == _look_id:
+		_look_id = -1
+	elif _held.has(idx):
+		var b: Btn = _held[idx]
+		_held.erase(idx)
+		_dragged.erase(idx)
+		_let_go(b)
+
+
+func _let_go(b: Btn) -> void:
+	for o in _held.values():
+		if o == b:
+			return      # another finger still has it
+	b.down = false
+	if b.kind == "slot":
+		Input.action_release("slot_%d" % b.i)
+	elif b.kind == "chain":
+		Input.action_release("chain")
+
+
+func _release_all() -> void:
+	_stick_id = -1
+	_stick_v = Vector2.ZERO
+	_look_id = -1
+	_moves()
+	var held := _held.values()
+	_held.clear()
+	_dragged.clear()
+	for b in held:
+		_let_go(b)
+
+
+func _stick(at: Vector2) -> void:
+	var d: Vector2 = at - _stick_o
+	# past the rim the base is dragged along, so the thumb never runs off the stick
+	if d.length() > STICK_R:
+		_stick_o += d - d.normalized() * STICK_R
+		d = at - _stick_o
+	_stick_v = d / STICK_R
+	_moves()
+
+
+## The stick as the four movement actions, each with its strength (a half-pushed stick walks).
+func _moves() -> void:
+	var v := _stick_v
+	var l := v.length()
+	if l < DEAD:
+		v = Vector2.ZERO
+	else:
+		# from the dead zone out: his walk (1.2 m/s) through the first half of the travel, a full run at the rim
+		v = v / l * lerpf(0.22, 1.0, pow(clampf((l - DEAD) / (0.92 - DEAD), 0.0, 1.0), 1.6))
+	for a in [["move_r", v.x], ["move_l", -v.x], ["move_b", v.y], ["move_f", -v.y]]:
+		if not InputMap.has_action(a[0]):
+			continue
+		if a[1] > 0.01:
+			Input.action_press(a[0], a[1])
+		else:
+			Input.action_release(a[0])
+
+
+func _look(rel: Vector2) -> void:
+	if Game.inst and Game.inst.player and _playing():
+		Game.inst.player.cam.look(rel * LOOK)
+
+
+# ---- a round button ---------------------------------------------------------------------------------------------------
+
+class Btn extends Control:
+	var kind := "slot"
+	var i := -1
+	var down := false
+	var offer := false
+	var pop := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(delta: float) -> void:
+		pop = maxf(0.0, pop - delta * 5.0)
+		if is_visible_in_tree():
+			queue_redraw()
+
+	func _skills() -> Skills:
+		return Game.inst.player.skills if Game.inst and Game.inst.player else null
+
+	func _draw() -> void:
+		var sk := _skills()
+		var c := size * 0.5
+		var rad := size.x * 0.5
+		var t := Time.get_ticks_msec() / 1000.0
+		var gold := TouchPad.GOLD
+		# pressed: it sinks a little
+		var s := 0.93 if down else 1.0 + pop * 0.05
+		draw_set_transform(c * (1.0 - s), 0.0, Vector2(s, s))
+		if kind == "book" or kind == "menu":
+			draw_circle(c, rad, Color(0.03, 0.025, 0.02, 0.62), true, -1.0, true)
+			draw_arc(c, rad - 1.0, 0.0, TAU, 40, Color(gold, 0.85), 2.0, true)
+			var col := Color(0.95, 0.88, 0.72)
+			if kind == "menu":
+				for k in 3:
+					var y := c.y + (k - 1) * rad * 0.3
+					draw_line(Vector2(c.x - rad * 0.38, y), Vector2(c.x + rad * 0.38, y), col, 3.0, true)
+			else:
+				# an open book
+				var w := rad * 0.5
+				var h := rad * 0.36
+				for sgn in [-1.0, 1.0]:
+					var pts := PackedVector2Array([c + Vector2(0, -h * 0.8), c + Vector2(sgn * w, -h), c + Vector2(sgn * w, h * 0.9), c + Vector2(0, h * 1.1)])
+					draw_polyline(pts, col, 2.5, true)
+				draw_line(c + Vector2(0, -h * 0.8), c + Vector2(0, h * 1.1), col, 2.5, true)
+			return
+		var id := ""
+		if sk:
+			id = sk.chain_id if kind == "chain" else str(sk.bar[i])
+		if kind == "chain" and not offer:
+			return
+		if id == "" or not Skills.DEFS.has(id):
+			return
+		var d: Dictionary = Skills.DEFS[id]
+		var col: Color = d.col
+		var rem := sk.ready_in(id)
+		var short := sk.player.mp < float(d.mp) * (0.5 if kind == "chain" else 1.0)
+		var waiting := id == "shield_counter" and not sk.usable(id) and rem <= 0.0
+		var dim := 0.5 if (rem > 0.0 or waiting) else 1.0
+		# the disc: dark, lit from inside in the skill's colour
+		draw_circle(c, rad, Color(col.r * 0.09, col.g * 0.09, col.b * 0.11, 0.8), true, -1.0, true)
+		draw_circle(c + Vector2(0, -rad * 0.08), rad * 0.8, Color(col.r * 0.5 * dim, col.g * 0.5 * dim, col.b * 0.5 * dim, 0.32), true, -1.0, true)
+		draw_circle(c + Vector2(0, -rad * 0.12), rad * 0.52, Color(col.r * 0.7 * dim, col.g * 0.7 * dim, col.b * 0.7 * dim, 0.34), true, -1.0, true)
+		var side := rad * 1.28
+		var ir := Rect2(c - Vector2(side, side) * 0.5, Vector2(side, side))
+		var em := col.lerp(Color(1, 0.98, 0.92), 0.62) * Color(dim, dim, dim, 1)
+		Hud._emblem(self, d.icon, ir, Color(0, 0, 0, 0.55), Vector2(1.6, 1.8) * side / 56.0)
+		Hud._emblem(self, d.icon, ir, em, Vector2.ZERO)
+		if rem > 0.0:
+			var frac := clampf(rem / Hud.inst.cd_total(id), 0.0, 1.0)
+			var pts := PackedVector2Array([c])
+			var n := maxi(3, int(48 * frac))
+			for k in n + 1:
+				var a := -PI / 2 + TAU * (1.0 - frac) + TAU * frac * k / n
+				pts.append(c + Vector2(cos(a), sin(a)) * (rad - 1.0))
+			if frac < 0.995:
+				draw_colored_polygon(pts, Color(0, 0, 0, 0.6))
+			else:
+				draw_circle(c, rad - 1.0, Color(0, 0, 0, 0.6), true, -1.0, true)
+			Hud.text_c(self, Rect2(Vector2.ZERO, size), str(int(ceil(rem))) if rem >= 1.0 else "%.1f" % rem, int(rad * 0.62), Color(1, 0.96, 0.85))
+		elif short:
+			draw_circle(c, rad - 1.0, Color(0.1, 0.2, 0.6, 0.45), true, -1.0, true)
+		# the rim: gold; brighter under the thumb; pulsing when this is the chain on offer
+		var chained := kind == "chain" or (sk.chain_id == id and sk.now() < sk.chain_until)
+		if chained:
+			var pulse := 0.55 + 0.45 * sin(t * 12.0)
+			draw_arc(c, rad + 3.0, 0.0, TAU, 56, Color(1.0, 0.8, 0.35, 0.25 + 0.25 * pulse), 9.0, true)
+			draw_arc(c, rad - 2.0, 0.0, TAU, 56, Color(1.0, 0.86, 0.45, pulse), 4.0, true)
+		else:
+			draw_arc(c, rad - 1.5, 0.0, TAU, 56, Color(gold, 1.0 if down else 0.8), 3.5 if down else 2.5, true)
+		if kind == "chain":
+			# the time left to take it, as the rim burning down
+			var left := clampf((sk.chain_until - sk.now()) / 2.2, 0.0, 1.0)
+			draw_arc(c, rad + 8.0, -PI / 2, -PI / 2 + TAU * left, 56, Color(1.0, 0.9, 0.6, 0.95), 4.0, true)
+		if d.get("hold", false):
+			Hud.text_c(self, Rect2(0, size.y * 0.7, size.x, size.y * 0.2), "HOLD", int(rad * 0.24), Color(0.95, 0.9, 0.78, 0.9), Hud.font_title(), 3)
+		if down:
+			draw_circle(c, rad - 1.0, Color(1.0, 0.92, 0.7, 0.16), true, -1.0, true)
+		# the bar's own flash: taken, or refused
+		if kind == "slot" and i < Hud.inst.slots.size():
+			var fl: float = Hud.inst.slots[i].flash
+			if fl > 0.0:
+				var fc := Color(1.0, 0.9, 0.6, fl * 0.5) if Hud.inst.slots[i].flash_ok else Color(1.0, 0.2, 0.1, fl * 0.45)
+				draw_circle(c, rad - 1.0, fc, true, -1.0, true)

@@ -279,23 +279,27 @@ func _build_environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.0
 	env.tonemap_white = 6.0
-	# light that bounces under the canopy
-	env.sdfgi_enabled = true
+	# light that bounces under the canopy (the desktop renderer only: a phone's has none of it, and takes a little
+	# more sky light and distance haze in its place)
+	var full := RenderingServer.get_current_rendering_method() == "forward_plus"
+	if not full:
+		env.ambient_light_energy = 0.85
+	env.sdfgi_enabled = full
 	env.sdfgi_use_occlusion = true
 	env.sdfgi_cascades = 4
 	env.sdfgi_min_cell_size = 0.2
 	env.sdfgi_energy = 0.9
 	env.sdfgi_bounce_feedback = 0.4
 	env.sdfgi_read_sky_light = true
-	env.ssao_enabled = true
+	env.ssao_enabled = full
 	env.ssao_radius = 1.4
 	env.ssao_intensity = 2.2
 	env.ssao_power = 1.6
 	env.ssao_detail = 0.6
-	env.ssil_enabled = true
+	env.ssil_enabled = full
 	env.ssil_radius = 4.0
 	env.ssil_intensity = 0.8
-	env.ssr_enabled = true
+	env.ssr_enabled = full
 	env.ssr_max_steps = 48
 	env.ssr_fade_in = 0.2
 	env.ssr_fade_out = 2.0
@@ -325,7 +329,7 @@ func _build_environment() -> void:
 	env.fog_sky_affect = 0.15
 	env.fog_height = 6.0
 	env.fog_height_density = 0.008
-	env.volumetric_fog_enabled = true
+	env.volumetric_fog_enabled = full
 	env.volumetric_fog_density = 0.0065
 	env.volumetric_fog_albedo = Color(0.92, 0.95, 0.9)
 	env.volumetric_fog_emission = Color(0.02, 0.03, 0.025)
@@ -368,6 +372,11 @@ func _build_environment() -> void:
 	sun.directional_shadow_split_3 = 0.4
 	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_fade_start = 0.85
+	if Game.lite:
+		# a phone: two shadow splits over the glade, not four over the whole wood
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = 70.0
+		sun.directional_shadow_split_1 = 0.2
 	add_child(sun)
 	# a cool fill from the open sky opposite the sun: the shadow sides read blue, not grey-black
 	var fill := DirectionalLight3D.new()
@@ -858,7 +867,14 @@ func _build_grass() -> void:
 	var field := ImageTexture.create_from_image(img)
 	var shader: Shader = load("res://shaders/grass.gdshader")
 	for layer in grass_layers:
-		var L: Dictionary = layer
+		var L: Dictionary = (layer as Dictionary).duplicate()
+		if Game.lite:
+			# a phone: a third of the blades, each a little wider, and the far sward drawn less far
+			L.spacing = float(L.spacing) * 1.6
+			if L.mesh == "GrassNear" or L.mesh == "GrassFar":
+				L["thin"] = 1.5
+			if L.mesh == "GrassFar":
+				L.r_out = 48.0
 		var mesh: Mesh = meshes.get(L.mesh)
 		if mesh == null:
 			continue

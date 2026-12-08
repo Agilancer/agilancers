@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://crb3od5doeagh"
 path.s3tc="res://.godot/imported/road_stones_d.webp-e4bec37cfc20d4fa1c120663083ddbd7.s3tc.ctex"
+path.etc2="res://.godot/imported/road_stones_d.webp-e4bec37cfc20d4fa1c120663083ddbd7.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/road_stones_d.webp"
-dest_files=["res://.godot/imported/road_stones_d.webp-e4bec37cfc20d4fa1c120663083ddbd7.s3tc.ctex"]
+dest_files=["res://.godot/imported/road_stones_d.webp-e4bec37cfc20d4fa1c120663083ddbd7.s3tc.ctex", "res://.godot/imported/road_stones_d.webp-e4bec37cfc20d4fa1c120663083ddbd7.etc2.ctex"]
 
 [params]
 

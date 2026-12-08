@@ -21,6 +21,7 @@ var _shake_dur := 0.0
 var _noise := FastNoiseLite.new()
 var _follow := Vector3.ZERO
 var _tt := 0.0
+var _ease_yaw := 0.0            # what the lens still has to turn to catch the aim up (turn_to)
 
 const SHOULDER := Vector3(1.15, 0.0, 0.0)     # the hero stands left of centre, the fight ahead of him stays clear
 const HEIGHT := 1.75
@@ -77,7 +78,7 @@ func basis_flat() -> Basis:
 func _unhandled_input(e: InputEvent) -> void:
 	if not active:
 		return
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not TouchPad.active:
 		var m := e as InputEventMouseMotion
 		yaw -= m.relative.x * sens
 		pitch = clampf(pitch - m.relative.y * sens, -1.2, 0.55)
@@ -87,6 +88,30 @@ func _unhandled_input(e: InputEvent) -> void:
 			dist_target = maxf(2.6, dist_target - 0.5)
 		elif b.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			dist_target = minf(10.0, dist_target + 0.5)
+
+
+## Turns the view by an angle (touch drags; x right, y down, radians).
+func look(d: Vector2) -> void:
+	yaw -= d.x
+	pitch = clampf(pitch - d.y, -1.2, 0.55)
+
+
+## Where the camera is aimed, from its own yaw and pitch (not the lens, which may still be easing round to them).
+func aim_dir() -> Vector3:
+	return -(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)).z
+
+
+## Swings the aim onto a point at once (touch aim assist): the aim is there this frame, the lens eases round to it
+## over a few frames so the turn reads as a turn and not a cut.
+func turn_to(at: Vector3) -> void:
+	var to := at - (_follow + Vector3(0, HEIGHT, 0))
+	to.y = 0.0
+	if to.length() < 0.5:
+		return
+	var want := atan2(-to.x, -to.z)
+	var d := wrapf(want - yaw, -PI, PI)
+	yaw += d
+	_ease_yaw -= d
 
 
 func shake(amount: float, dur: float) -> void:
@@ -119,7 +144,8 @@ func _apply(delta: float) -> void:
 		_follow.y = lerpf(_follow.y, tp.y, 1.0 - exp(-delta * 9.0))
 	dist = lerpf(dist, dist_target, 1.0 - exp(-delta * 8.0)) if delta > 0.0 else dist_target
 	global_position = _follow + Vector3(0, HEIGHT, 0)
-	pivot.rotation = Vector3(pitch, yaw, 0.0)
+	_ease_yaw = lerpf(_ease_yaw, 0.0, 1.0 - exp(-delta * 16.0)) if delta > 0.0 else 0.0
+	pivot.rotation = Vector3(pitch, yaw + _ease_yaw, 0.0)
 	arm.position = SHOULDER * clampf(dist / 5.2, 0.5, 1.2)
 	arm.spring_length = dist
 	# shake: noise, falling off over its duration
@@ -137,8 +163,13 @@ func _apply(delta: float) -> void:
 
 ## Where the crosshair points in the world (first thing hit, or `reach` metres out).
 func aim_point(reach := 60.0) -> Vector3:
+	if TouchPad.active and target is Player:
+		# by thumb: on the foe the blow is going at, if there is one in reach
+		var e: Kobold = (target as Player).assist_target()
+		if e != null and e.global_position.distance_to(target.global_position) <= reach:
+			return e.global_position
 	var o := camera.global_position
-	var d := -camera.global_basis.z
+	var d := aim_dir()
 	var q := PhysicsRayQueryParameters3D.create(o, o + d * reach, 1 | 4)
 	q.exclude = [target.get_rid()] if target is CollisionObject3D else []
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
